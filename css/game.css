@@ -147,7 +147,7 @@ input {
 .topbar, .shop-head { justify-content: space-between; align-items: center; flex-wrap: wrap; }
 .topbar {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
+	grid-template-columns: auto minmax(0, 1fr) auto;
 	align-items: center;
 	gap: 0.55rem;
 }
@@ -163,11 +163,12 @@ input {
 .board-meta .message { margin: 0; }
 .play-body {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) 4.6rem;
+	grid-template-columns: 4.6rem minmax(0, 1fr) 4.6rem;
 	gap: 0.4rem;
 	flex: 1 1 auto;
 	min-height: 0;
 }
+.play-rail { min-width: 0; }
 .slot-bar {
 	display: flex;
 	flex-direction: row;
@@ -218,6 +219,32 @@ input {
 	scrollbar-width: none;
 }
 .slot-players .avatar { width: 2rem; height: 2rem; font-size: 0.72rem; }
+.slot-split {
+	color: var(--ink-soft);
+	font-weight: 800;
+	line-height: 1;
+}
+.auto-icon {
+	--cool: 1;
+	width: 2rem;
+	height: 2rem;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: conic-gradient(var(--accent) calc(var(--cool) * 1turn), var(--line) 0);
+	flex: none;
+}
+.auto-icon span {
+	width: 1.42rem;
+	height: 1.42rem;
+	border-radius: 50%;
+	display: grid;
+	place-items: center;
+	background: var(--paper-2);
+	color: var(--ink);
+	font-size: 0.62rem;
+	font-weight: 800;
+}
 #word-meta, .pay-meta {
 	margin: 0;
 	color: var(--ink-soft);
@@ -231,6 +258,7 @@ input {
 	white-space: normal;
 	font-weight: 700;
 	color: var(--ink);
+	min-height: 2.3rem;
 }
 .board-stage {
 	position: relative;
@@ -367,7 +395,9 @@ html[data-theme="dark"] .avatar.invite-avatar {
 	gap: 0.4rem;
 	overflow: auto;
 	min-height: 0;
+	flex: 1 1 auto;
 }
+.roster .theme-toggle { margin-top: auto; align-self: center; }
 .roster-icon {
 	display: grid;
 	justify-items: center;
@@ -407,18 +437,44 @@ html[data-theme="dark"] .avatar.invite-avatar {
 	overflow: hidden;
 }
 .play-head, .play-tools, .keyboard, .meta { flex: none; }
+.play-tools {
+	height: 2.3rem;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+}
+.play-tools button {
+	padding: 0.28rem 0.5rem;
+	font-size: 0.75rem;
+}
+.skill-off {
+	visibility: hidden;
+	pointer-events: none;
+}
 .message { max-width: 100%; }
 .side {
 	display: grid;
-	grid-template-rows: auto minmax(0, 1fr);
-	gap: 0.4rem;
+	grid-template-rows: minmax(0, 1fr);
 	min-height: 0;
+	overflow: hidden;
+}
+.side-card {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	height: 100%;
+	padding: 0;
 	overflow: hidden;
 }
 .side-tabs, .upgrade-tabs {
 	display: flex;
 	gap: 0.3rem;
 	flex: none;
+}
+.side-tabs {
+	padding: 0.45rem 0.55rem 0;
+	border-bottom: 1px solid var(--line);
 }
 .side-tab, .upgrade-tab {
 	flex: 1 1 0;
@@ -435,6 +491,23 @@ html[data-theme="dark"] .avatar.invite-avatar {
 }
 .shop-card, .table-dock, .chat { min-height: 0; height: 100%; }
 .shop-card, .table-dock { overflow: hidden; }
+.shop-card, .table-dock {
+	border: 0;
+	box-shadow: none;
+	border-radius: 0;
+	background: transparent;
+	padding: 0.55rem 0.7rem 0.65rem;
+}
+.unlock-note {
+	flex: none;
+	margin: 0.4rem 0 0;
+	padding: 0.4rem 0.5rem;
+	border-radius: 10px;
+	background: var(--stat);
+	color: var(--ink-soft);
+	font-size: 0.75rem;
+	font-weight: 700;
+}
 .board-scroll {
 	flex: 1 1 auto;
 	min-height: 7.2rem;
@@ -558,17 +631,24 @@ html[data-theme="dark"] .avatar.invite-avatar {
 }
 .upgrade header { display: flex; justify-content: space-between; gap: 0.4rem; grid-column: 1; }
 .upgrade h3 { font-size: 0.86rem; }
-.upgrade p { display: none; }
+.upgrade p {
+	display: block;
+	grid-column: 1 / -1;
+	margin: 0;
+	color: var(--ink-soft);
+	font-size: 0.72rem;
+	line-height: 1.25;
+}
 .upgrade .effect {
 	display: block;
-	grid-column: 1;
+	grid-column: 1 / -1;
 	margin: 0;
 	color: var(--accent);
 	font-size: 0.72rem;
 }
 .upgrade button {
 	grid-column: 2;
-	grid-row: 1 / span 2;
+	grid-row: 1;
 	padding: 0.28rem 0.5rem;
 	font-size: 0.78rem;
 }
@@ -651,17 +731,19 @@ html[data-theme="dark"] .avatar.invite-avatar {
 	box-shadow: var(--shadow);
 }
 .toast {
-	position: fixed;
-	left: 50%;
-	top: 0.7rem;
-	transform: translateX(-50%);
+	margin: 0;
+	justify-self: start;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	background: var(--accent);
 	color: #fff;
 	font-weight: 800;
-	padding: 0.55rem 0.9rem;
+	padding: 0.35rem 0.7rem;
 	border-radius: 999px;
-	z-index: 6;
 }
+.toast[hidden] { display: none !important; }
 .guess-popups { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
 .guess-pop {
 	position: fixed;
@@ -701,7 +783,7 @@ html[data-theme="dark"] .avatar.invite-avatar {
 @media (max-width: 920px) {
 	.lobby-actions { grid-template-columns: 1fr; }
 	.game { padding: 0.4rem; gap: 0.35rem; }
-	.topbar { gap: 0.3rem; grid-template-columns: minmax(0, 1fr) auto auto; }
+	.topbar { gap: 0.3rem; grid-template-columns: auto minmax(0, 1fr) auto; }
 	.topbar h1 { font-size: 1.05rem; }
 	.top-actions button { padding: 0.35rem 0.55rem; }
 	.stats { width: auto; }
@@ -712,15 +794,19 @@ html[data-theme="dark"] .avatar.invite-avatar {
 		gap: 0.35rem;
 	}
 	.roster { grid-row: 1 / 3; padding: 0.4rem 0.2rem; }
-	.side { grid-column: 2; grid-template-rows: auto minmax(0, 1fr); }
+	.side { grid-column: 2; grid-template-rows: minmax(0, 1fr); }
 	.table-grid { grid-template-columns: 1fr; }
 	.table-grid > div:first-child { display: none; }
 	.shop-head { gap: 0.3rem; }
 	#prestige-btn { padding: 0.28rem 0.45rem; font-size: 0.75rem; }
 	.play { padding: 0.4rem 0.45rem; }
-	.play-body { grid-template-columns: minmax(0, 1fr) 3.2rem; }
+	.play-body { grid-template-columns: 2.6rem minmax(0, 1fr) 2.6rem; }
+	.play-tools { height: 4.2rem; }
+	.hint-box { height: 2.2rem; }
+	.board-scroll { min-height: 5.2rem; }
+	.pay-meta { min-height: 2.1rem; font-size: 0.78rem; }
 	.board-meta .message { font-size: 0.78rem; }
-	.board-scroll { min-height: 8rem; }
+	.board-scroll { min-height: 5.2rem; }
 	.krow button { padding: 0.26rem 0.1rem; }
 	.message { font-size: 0.78rem; }
 	.keyboard { width: 100%; }
@@ -739,9 +825,10 @@ html[data-theme="dark"] .avatar.invite-avatar {
 	.stats div { padding: 0.12rem 0.35rem; }
 	.stats strong { font-size: 0.92rem; }
 	.layout { grid-template-rows: minmax(0, 1.1fr) minmax(13.5rem, 0.9fr); }
-	.side { grid-template-rows: auto minmax(0, 1fr); }
+	.side { grid-template-rows: minmax(0, 1fr); }
 	.shop-head h2 { display: none; }
-	.board-scroll { min-height: 7.4rem; }
+	.board-scroll { min-height: 4.6rem; }
+	.play-tools { height: 3.6rem; }
 	.krow button { padding: 0.18rem 0.08rem; }
 	.table-dock { padding: 0.35rem 0.5rem; }
 	.chat h2, .table-grid h2 { font-size: 0.88rem; }

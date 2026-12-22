@@ -8,7 +8,7 @@ export const SLOT_UPGRADES = [
 	{
 		id: "rows",
 		name: "Extra Line",
-		desc: "This slot starts with 3 lines. Each level adds one more guess.",
+		desc: "Adds one guess row to this slot. It starts with 3 rows and can reach 7.",
 		max: 4,
 		base: 5,
 		growth: 1.85,
@@ -18,7 +18,7 @@ export const SLOT_UPGRADES = [
 	{
 		id: "scribe",
 		name: "Auto Scribe",
-		desc: "Every few seconds, a correct letter is filled onto this slot.",
+		desc: "Fills one correct letter on this slot on a timer. Higher levels fill faster.",
 		max: 8,
 		base: 25,
 		growth: 1.55,
@@ -28,7 +28,7 @@ export const SLOT_UPGRADES = [
 	{
 		id: "quick",
 		name: "Quick Bind",
-		desc: "Automatically deal the next word on this slot. Each level is faster.",
+		desc: "Deals the next word on this slot without waiting for Enter. Higher levels deal sooner.",
 		max: 5,
 		base: 22,
 		growth: 1.45,
@@ -38,7 +38,7 @@ export const SLOT_UPGRADES = [
 	{
 		id: "typer",
 		name: "Auto Quill",
-		desc: "Submits a fitting word on its own. The guess never appears in the typing row.",
+		desc: "Submits a fitting guess on this slot by itself. Higher levels guess sooner.",
 		max: 6,
 		base: 48,
 		growth: 1.6,
@@ -51,7 +51,7 @@ export const UPGRADES = [
 	{
 		id: "slots",
 		name: "Letter Slots",
-		desc: "Open the next slot. Slot 1 is 3 letters, then 4, 5, and 6.",
+		desc: "Opens the next shared slot. Slot 1 uses 3 letters, then 4, 5, and 6.",
 		max: 3,
 		base: 28,
 		growth: 2.15,
@@ -61,7 +61,7 @@ export const UPGRADES = [
 	{
 		id: "clock",
 		name: "Longer Hour",
-		desc: "Each word lasts longer before the slot deals a new one.",
+		desc: "Adds 10 seconds to every word timer.",
 		max: 6,
 		base: 24,
 		growth: 1.5,
@@ -71,7 +71,7 @@ export const UPGRADES = [
 	{
 		id: "payday",
 		name: "Heavier Purse",
-		desc: "Each solve pays more coins.",
+		desc: "Raises solve pay and correct-letter pay by 20% per level.",
 		max: 20,
 		base: 15,
 		growth: 1.42,
@@ -81,7 +81,7 @@ export const UPGRADES = [
 	{
 		id: "latch",
 		name: "Green Latch",
-		desc: "Correct letters stay locked on the next guess.",
+		desc: "Keeps correct letters locked in place on later guesses.",
 		max: 1,
 		base: 20,
 		growth: 1,
@@ -99,9 +99,19 @@ export const UPGRADES = [
 		scope: "personal",
 	},
 	{
+		id: "hotkeys",
+		name: "Skill Keys",
+		desc: "Press number keys to use personal skills. 1 is the first skill you own, then 2, and so on.",
+		max: 1,
+		base: 26,
+		growth: 1,
+		unlock: { lifetime: 0 },
+		scope: "personal",
+	},
+	{
 		id: "crow",
 		name: "Hint Crow",
-		desc: "A crow suggests a legal word that still fits your clues.",
+		desc: "Suggests a legal word that still fits the current clues. Higher levels recharge sooner.",
 		max: 6,
 		base: 40,
 		growth: 1.58,
@@ -111,7 +121,7 @@ export const UPGRADES = [
 	{
 		id: "solve",
 		name: "True Line",
-		desc: "Submit the correct word on the slot you are playing.",
+		desc: "Submits the correct word on the slot you are playing. Higher levels recharge sooner.",
 		max: 4,
 		base: 80,
 		growth: 1.7,
@@ -121,7 +131,7 @@ export const UPGRADES = [
 	{
 		id: "hourglass",
 		name: "Spare Minute",
-		desc: "Add time to the slot you are playing.",
+		desc: "Adds time to the slot you are playing. Higher levels add more seconds.",
 		max: 4,
 		base: 34,
 		growth: 1.55,
@@ -131,7 +141,7 @@ export const UPGRADES = [
 	{
 		id: "freeink",
 		name: "Free Ink",
-		desc: "Start each word with letters already revealed.",
+		desc: "Reveals starting letters on every new word. Each level reveals one more letter.",
 		max: 3,
 		base: 55,
 		growth: 2.15,
@@ -141,7 +151,7 @@ export const UPGRADES = [
 	{
 		id: "streak",
 		name: "Streak Ink",
-		desc: "Consecutive solves raise a shared pay multiplier.",
+		desc: "Each solve in a row raises the shared pay multiplier.",
 		max: 8,
 		base: 35,
 		growth: 1.5,
@@ -151,7 +161,7 @@ export const UPGRADES = [
 	{
 		id: "echo",
 		name: "Team Echo",
-		desc: "When a teammate solves a word, you receive a free letter.",
+		desc: "When a teammate solves a word, you get a free correct letter.",
 		max: 3,
 		base: 60,
 		growth: 1.9,
@@ -161,7 +171,7 @@ export const UPGRADES = [
 	{
 		id: "vowels",
 		name: "Vowel Lamp",
-		desc: "Shows which vowels appear in the secret word.",
+		desc: "Shows which vowels are in the secret word.",
 		max: 1,
 		base: 45,
 		growth: 1,
@@ -171,7 +181,7 @@ export const UPGRADES = [
 	{
 		id: "mercy",
 		name: "Mercy Purse",
-		desc: "Failed boards still pay a larger consolation.",
+		desc: "Failed words still pay coins. Each level raises that consolation.",
 		max: 5,
 		base: 18,
 		growth: 1.5,
@@ -181,7 +191,7 @@ export const UPGRADES = [
 	{
 		id: "combo",
 		name: "Combo Bell",
-		desc: "Team solves close together earn a bonus.",
+		desc: "Solves close together earn a bonus. Each level adds 12%.",
 		max: 5,
 		base: 55,
 		growth: 1.55,
@@ -191,7 +201,7 @@ export const UPGRADES = [
 	{
 		id: "intern",
 		name: "Ink Intern",
-		desc: "A helper slowly solves words and adds coins to the vault.",
+		desc: "A helper solves words over time and adds coins to the vault.",
 		max: 10,
 		base: 70,
 		growth: 1.48,
@@ -201,7 +211,7 @@ export const UPGRADES = [
 	{
 		id: "lucky",
 		name: "Lucky Stamp",
-		desc: "Chance for a solve to pay double.",
+		desc: "Each level adds an 8% chance for a solve to pay double.",
 		max: 6,
 		base: 48,
 		growth: 1.58,
@@ -211,7 +221,7 @@ export const UPGRADES = [
 	{
 		id: "magnet",
 		name: "Letter Magnet",
-		desc: "Dims letters that can no longer appear in the secret word.",
+		desc: "Dims keyboard letters that can no longer be in the secret word.",
 		max: 1,
 		base: 35,
 		growth: 1,
@@ -221,7 +231,7 @@ export const UPGRADES = [
 	{
 		id: "undo",
 		name: "Second Draft",
-		desc: "Undo the last guess, once or twice per board.",
+		desc: "Undoes the last guess. Level 1 allows one undo per board, level 2 allows two.",
 		max: 2,
 		base: 90,
 		growth: 2.4,
@@ -231,7 +241,7 @@ export const UPGRADES = [
 	{
 		id: "glass",
 		name: "Dictionary Glass",
-		desc: "Shows how many answers still fit your clues.",
+		desc: "Shows how many answers still fit the current clues.",
 		max: 1,
 		base: 28,
 		growth: 1,
@@ -241,7 +251,7 @@ export const UPGRADES = [
 	{
 		id: "golden",
 		name: "Golden Seal",
-		desc: "Golden words appear more often. They pay five times as much.",
+		desc: "Golden words appear more often and pay five times as much.",
 		max: 5,
 		base: 100,
 		growth: 1.7,
@@ -251,7 +261,7 @@ export const UPGRADES = [
 	{
 		id: "scrap",
 		name: "Scrap Purse",
-		desc: "Wrong letters pay a few coins. Each level raises that trickle.",
+		desc: "Wrong letters pay a few coins. Each level raises that amount.",
 		max: 20,
 		base: 12,
 		growth: 1.38,
@@ -261,7 +271,7 @@ export const UPGRADES = [
 	{
 		id: "strict",
 		name: "Strict Quill",
-		desc: "Blocks letters and guesses that contradict your clues.",
+		desc: "Blocks guesses that contradict the clues already on the board.",
 		max: 1,
 		base: 30,
 		growth: 1,
@@ -271,7 +281,7 @@ export const UPGRADES = [
 	{
 		id: "shelf",
 		name: "Word Shelf",
-		desc: "Keep more finished words on the desk. The current word stays in view.",
+		desc: "Keeps more finished words visible above the current board.",
 		max: 5,
 		base: 45,
 		growth: 1.85,
@@ -622,6 +632,41 @@ export function shownWinPay(vault, { length, golden = false } = {}) {
 	return Math.max(1, Math.round(pay));
 }
 
+export function rowWinBonus(vault, { length, guessesUsed, golden = false } = {}) {
+	const base = shownWinPay(vault, { length, golden });
+	const rowPay = solvePay(vault, { length, guessesUsed, won: true, golden });
+	return rowPay - base;
+}
+
+export function nextUnlockNote(vault, scope, slotIndex = 0) {
+	const specs = upgradesForScope(scope);
+	const lockedSpecs = specs.filter((spec) => !upgradeUnlocked(vault, spec.id, slotIndex));
+	if (!lockedSpecs.length) return "Every upgrade in this tab is unlocked.";
+	const lifetime = Number(vault?.lifetime || 0);
+	if (scope === "team") {
+		const visible = 2 + totalUpgradeLevels(vault);
+		const hidden = lockedSpecs.find((spec) => {
+			const index = UPGRADES.findIndex((item) => item.id === spec.id);
+			return lifetime >= Number(spec.unlock?.lifetime || 0) && index >= visible;
+		});
+		if (hidden) {
+			const index = UPGRADES.findIndex((item) => item.id === hidden.id);
+			const need = Math.max(1, index - visible + 1);
+			return `Buy ${need} more upgrade${need === 1 ? "" : "s"} to unlock ${hidden.name}.`;
+		}
+	}
+	const waiting = lockedSpecs
+		.filter((spec) => lifetime < Number(spec.unlock?.lifetime || 0))
+		.sort((a, b) => Number(a.unlock?.lifetime || 0) - Number(b.unlock?.lifetime || 0));
+	const locked = waiting[0] || lockedSpecs[0];
+	const lifetimeNeed = Number(locked.unlock?.lifetime || 0);
+	if (lifetime < lifetimeNeed) {
+		const left = lifetimeNeed - lifetime;
+		return `Earn ${left} more lifetime coin${left === 1 ? "" : "s"} to unlock ${locked.name}.`;
+	}
+	return `${locked.name} unlocks next.`;
+}
+
 export function solvePay(vault, { length, guessesUsed, won, golden = false, lucky = false, combo = false }) {
 	if (!won) return mercyPay(vault, length);
 	let pay = (LENGTH_PAY[length] || 10) * guessMultiplier(guessesUsed, true);
@@ -776,35 +821,51 @@ export function sanitizeVault(raw) {
 	return vault;
 }
 
+function previewVault(vault, id, slotIndex = 0) {
+	const next = cloneVault(vault);
+	const spec = upgradeById(id);
+	if (!spec) return next;
+	if (spec.scope === "slot") {
+		next.slotUpgrades = normalizeSlotUpgrades(next.slotUpgrades);
+		next.slotUpgrades[slotIndex][id] = Math.max(1, slotLevel(next, slotIndex, id));
+	} else {
+		next.upgrades[id] = Math.max(1, levelOf(next, id));
+	}
+	return next;
+}
+
 export function describeUpgrade(vault, id, slotIndex = 0) {
 	const spec = upgradeById(id);
 	const level = spec?.scope === "slot" ? slotLevel(vault, slotIndex, id) : levelOf(vault, id);
-	if (id === "payday") return level ? `+${level * 20}% pay` : "next level +20% pay";
-	if (id === "scribe") return level ? `letter every ${(scribeIntervalMs(vault, slotIndex) / 1000).toFixed(1)}s` : "not bought yet";
-	if (id === "typer") return level ? `auto word every ${(typerIntervalMs(vault, slotIndex) / 1000).toFixed(1)}s` : "not bought yet";
-	if (id === "crow") return level ? `hint every ${(crowCooldownMs(vault) / 1000).toFixed(1)}s` : "not bought yet";
-	if (id === "solve") return level ? `correct word every ${(solveCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
-	if (id === "hourglass") return level ? `+${Math.round(hourglassBonusMs(vault) / 1000)}s every ${(hourglassCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
+	const shown = level ? vault : previewVault(vault, id, slotIndex);
+	const prefix = level ? "" : "After buying: ";
+	if (id === "payday") return `${prefix}+${levelOf(shown, "payday") * 20}% pay`;
+	if (id === "scribe") return `${prefix}letter every ${(scribeIntervalMs(shown, slotIndex) / 1000).toFixed(1)}s`;
+	if (id === "typer") return `${prefix}auto word every ${(typerIntervalMs(shown, slotIndex) / 1000).toFixed(1)}s`;
+	if (id === "crow") return `${prefix}hint every ${(crowCooldownMs(shown) / 1000).toFixed(1)}s`;
+	if (id === "solve") return `${prefix}correct word every ${(solveCooldownMs(shown) / 1000).toFixed(0)}s`;
+	if (id === "hourglass") return `${prefix}+${Math.round(hourglassBonusMs(shown) / 1000)}s every ${(hourglassCooldownMs(shown) / 1000).toFixed(0)}s`;
 	if (id === "clock") return `${Math.round(wordDurationMs(vault) / 1000)}s per word`;
-	if (id === "freeink") return `${level} starting letter${level === 1 ? "" : "s"}`;
-	if (id === "rows") return `${maxGuesses(vault, slotIndex)} guesses`;
-	if (id === "streak") return `streak x${streakMultiplier({ ...vault, streak: Math.max(vault.streak, 1) }).toFixed(2)}`;
-	if (id === "echo") return `${level} echo letter${level === 1 ? "" : "s"}`;
-	if (id === "quick") return level ? `auto next word in ${(nextWordDelayMs(vault, slotIndex) / 1000).toFixed(1)}s` : "press Enter for the next word";
-	if (id === "vowels") return level ? "vowels revealed" : "not bought yet";
+	if (id === "freeink") return `${levelOf(shown, "freeink")} starting letter${levelOf(shown, "freeink") === 1 ? "" : "s"}`;
+	if (id === "rows") return `${maxGuesses(vault, slotIndex)} guesses now, ${Math.min(7, maxGuesses(vault, slotIndex) + (level >= 4 ? 0 : 1))} after the next buy`;
+	if (id === "streak") return `${prefix}streak x${streakMultiplier({ ...shown, streak: Math.max(shown.streak, 1) }).toFixed(2)}`;
+	if (id === "echo") return `${prefix}${levelOf(shown, "echo")} echo letter${levelOf(shown, "echo") === 1 ? "" : "s"}`;
+	if (id === "quick") return level ? `auto next word in ${(nextWordDelayMs(vault, slotIndex) / 1000).toFixed(1)}s` : "After buying: auto next word in 4.0s";
+	if (id === "vowels") return level ? "vowels revealed" : "After buying: vowels revealed";
 	if (id === "mercy") return `fail pays ${mercyPay(vault, 3)} on 3-letter words`;
-	if (id === "combo") return level ? `combo +${Math.round(level * 12)}%` : "not bought yet";
-	if (id === "intern") return level ? `${internPay(vault)} coins / ${(internIntervalMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
-	if (id === "lucky") return `${Math.round(level * 8)}% double chance`;
-	if (id === "magnet") return level ? "dead letters dimmed" : "not bought yet";
-	if (id === "undo") return `${level} undo${level === 1 ? "" : "s"} per board`;
-	if (id === "glass") return level ? "remaining answers shown" : "not bought yet";
+	if (id === "combo") return `${prefix}combo +${Math.round(levelOf(shown, "combo") * 12)}%`;
+	if (id === "intern") return `${prefix}${internPay(shown)} coins / ${(internIntervalMs(shown) / 1000).toFixed(0)}s`;
+	if (id === "lucky") return `${prefix}${Math.round(levelOf(shown, "lucky") * 8)}% double chance`;
+	if (id === "magnet") return level ? "dead letters dimmed" : "After buying: dead letters dimmed";
+	if (id === "undo") return `${prefix}${levelOf(shown, "undo")} undo${levelOf(shown, "undo") === 1 ? "" : "s"} per board`;
+	if (id === "glass") return level ? "remaining answers shown" : "After buying: remaining answers shown";
 	if (id === "golden") return `${Math.round(goldenChance(vault) * 100)}% golden words`;
-	if (id === "latch") return level ? "correct letters lock" : "letters stay free";
-	if (id === "scrap") return level ? `${scrapPay(vault, 3)} coins from 3 wrong letters` : "not bought yet";
-	if (id === "strict") return level ? "clue breaks are blocked" : "not bought yet";
+	if (id === "latch") return level ? "correct letters lock" : "After buying: correct letters lock";
+	if (id === "scrap") return `${prefix}${scrapPay(shown, 3)} coins from 3 wrong letters`;
+	if (id === "strict") return level ? "clue breaks are blocked" : "After buying: clue breaks are blocked";
 	if (id === "shelf") return `${shelfCount(vault)} word${shelfCount(vault) === 1 ? "" : "s"} on the desk`;
 	if (id === "slots") return `${slotCount(vault)} letter slot${slotCount(vault) === 1 ? "" : "s"}`;
-	if (id === "spark") return level ? `ready every ${(sparkCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
+	if (id === "spark") return `${prefix}ready every ${(sparkCooldownMs(shown) / 1000).toFixed(0)}s`;
+	if (id === "hotkeys") return level ? "number keys use skills" : "After buying: number keys use skills";
 	return "";
 }

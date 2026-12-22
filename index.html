@@ -9,7 +9,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="./css/game.css?v=14" />
+	<link rel="stylesheet" href="./css/game.css?v=16" />
 	<script>
 		try {
 			const saved = localStorage.getItem("wordmint:theme");
@@ -64,12 +64,10 @@
 				<div><span>Streak</span><strong id="streak-count">0</strong></div>
 				<div><span>Prestige</span><strong id="prestige-count">0</strong></div>
 			</div>
+			<p id="toast" class="toast" hidden></p>
 			<div class="brand">
 				<p class="eyebrow" id="room-label">Solo vault</p>
 				<h1>World Idle</h1>
-			</div>
-			<div class="top-actions">
-				<button type="button" class="theme-toggle" data-theme-toggle aria-label="Turn lights off" title="Turn lights off"></button>
 			</div>
 		</header>
 
@@ -77,15 +75,17 @@
 			<aside class="roster card" aria-label="Room members">
 				<p class="roster-title">Room</p>
 				<div id="roster-list" class="roster-list"></div>
+				<button type="button" class="theme-toggle" data-theme-toggle aria-label="Turn lights off" title="Turn lights off"></button>
 			</aside>
 			<section class="play card">
 				<div id="slot-bar" class="slot-bar" aria-label="Letter slots"></div>
-				<div class="board-meta">
-					<p id="word-meta">3 letters</p>
-					<p id="pay-meta" class="pay-meta"></p>
-				</div>
 				<div class="play-body">
+					<div class="play-rail" aria-hidden="true"></div>
 					<div class="play-main">
+						<div class="board-meta">
+							<p id="word-meta">3 letters</p>
+							<p id="pay-meta" class="pay-meta"></p>
+						</div>
 						<div class="board-stage">
 							<div id="board-scroll" class="board-scroll">
 								<div id="board" class="board" aria-live="polite"></div>
@@ -98,58 +98,61 @@
 							<p id="hint-line" class="meta"></p>
 						</div>
 						<div class="play-tools">
-							<button type="button" id="spark-btn" hidden>Ink spark</button>
-							<button type="button" id="crow-btn" hidden>Ask the crow</button>
-							<button type="button" id="use-hint" hidden>Use suggestion</button>
-							<button type="button" id="undo-btn" hidden>Second draft</button>
-							<button type="button" id="solve-btn" hidden>True line</button>
-							<button type="button" id="hourglass-btn" hidden>Spare minute</button>
+							<button type="button" id="spark-btn" class="skill-off">Ink spark</button>
+							<button type="button" id="crow-btn" class="skill-off">Ask the crow</button>
+							<button type="button" id="use-hint" class="skill-off">Use suggestion</button>
+							<button type="button" id="undo-btn" class="skill-off">Second draft</button>
+							<button type="button" id="solve-btn" class="skill-off">True line</button>
+							<button type="button" id="hourglass-btn" class="skill-off">Spare minute</button>
+						</div>
+						<div id="keyboard" class="keyboard">
+							<div class="krow">
+								<button type="button" data-key="q">Q</button><button type="button" data-key="w">W</button><button type="button" data-key="e">E</button><button type="button" data-key="r">R</button><button type="button" data-key="t">T</button><button type="button" data-key="y">Y</button><button type="button" data-key="u">U</button><button type="button" data-key="i">I</button><button type="button" data-key="o">O</button><button type="button" data-key="p">P</button>
+							</div>
+							<div class="krow">
+								<button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button>
+							</div>
+							<div class="krow">
+								<button type="button" data-key="enter" class="wide">Enter</button>
+								<button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button>
+								<button type="button" data-key="back" class="wide">⌫</button>
+							</div>
 						</div>
 					</div>
-					<div id="slot-players" class="slot-players" aria-label="Players on this slot"></div>
-				</div>
-				<div id="keyboard" class="keyboard">
-					<div class="krow">
-						<button type="button" data-key="q">Q</button><button type="button" data-key="w">W</button><button type="button" data-key="e">E</button><button type="button" data-key="r">R</button><button type="button" data-key="t">T</button><button type="button" data-key="y">Y</button><button type="button" data-key="u">U</button><button type="button" data-key="i">I</button><button type="button" data-key="o">O</button><button type="button" data-key="p">P</button>
-					</div>
-					<div class="krow">
-						<button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button>
-					</div>
-					<div class="krow">
-						<button type="button" data-key="enter" class="wide">Enter</button>
-						<button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button>
-						<button type="button" data-key="back" class="wide">⌫</button>
-					</div>
+					<div id="slot-players" class="slot-players" aria-label="Automations and players on this slot"></div>
 				</div>
 			</section>
 
 			<aside class="side">
-				<div class="side-tabs" role="tablist" aria-label="Side panel">
-					<button type="button" class="side-tab active" data-side-tab="upgrades" role="tab" aria-selected="true">Upgrades</button>
-					<button type="button" class="side-tab" data-side-tab="chat" role="tab" aria-selected="false">Chat</button>
+				<div class="card side-card">
+					<div class="side-tabs" role="tablist" aria-label="Side panel">
+						<button type="button" class="side-tab active" data-side-tab="upgrades" role="tab" aria-selected="true">Upgrades</button>
+						<button type="button" class="side-tab" data-side-tab="chat" role="tab" aria-selected="false">Chat</button>
+					</div>
+					<section class="shop-card" data-side-panel="upgrades">
+						<div class="shop-head">
+							<h2>Vault shop</h2>
+							<button type="button" id="prestige-btn">Rebind vault</button>
+						</div>
+						<div class="upgrade-tabs" role="tablist" aria-label="Upgrade groups">
+							<button type="button" class="upgrade-tab active" data-upgrade-tab="slot">Slot</button>
+							<button type="button" class="upgrade-tab" data-upgrade-tab="team">Team</button>
+							<button type="button" class="upgrade-tab" data-upgrade-tab="personal">You</button>
+						</div>
+						<div id="shop" class="shop"></div>
+						<p id="unlock-note" class="unlock-note"></p>
+					</section>
+					<section class="table-dock" data-side-panel="chat" hidden>
+						<div class="chat">
+							<h2>Chat</h2>
+							<div id="chat-log" class="chat-log" aria-live="polite"></div>
+							<form id="chat-form" class="chat-form">
+								<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
+								<button type="submit" class="primary">Send</button>
+							</form>
+						</div>
+					</section>
 				</div>
-				<section class="card shop-card" data-side-panel="upgrades">
-					<div class="shop-head">
-						<h2>Vault shop</h2>
-						<button type="button" id="prestige-btn">Rebind vault</button>
-					</div>
-					<div class="upgrade-tabs" role="tablist" aria-label="Upgrade groups">
-						<button type="button" class="upgrade-tab active" data-upgrade-tab="slot">Slot</button>
-						<button type="button" class="upgrade-tab" data-upgrade-tab="team">Team</button>
-						<button type="button" class="upgrade-tab" data-upgrade-tab="personal">You</button>
-					</div>
-					<div id="shop" class="shop"></div>
-				</section>
-				<section class="card table-dock" data-side-panel="chat" hidden>
-					<div class="chat">
-						<h2>Chat</h2>
-						<div id="chat-log" class="chat-log" aria-live="polite"></div>
-						<form id="chat-form" class="chat-form">
-							<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
-							<button type="submit" class="primary">Send</button>
-						</form>
-					</div>
-				</section>
 			</aside>
 		</section>
 		<div id="guess-popups" class="guess-popups" aria-live="polite"></div>
@@ -176,8 +179,7 @@
 			</div>
 		</div>
 		<div id="skill-tip" class="skill-tip" hidden></div>
-		<div id="toast" class="toast" hidden></div>
 	</main>
-	<script type="module" src="./js/app.js?v=14"></script>
+	<script type="module" src="./js/app.js?v=16"></script>
 </body>
 </html>
