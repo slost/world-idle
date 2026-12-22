@@ -11,6 +11,15 @@ export const UPGRADES = [
 		unlock: { lifetime: 0 },
 	},
 	{
+		id: "slots",
+		name: "Word Slots",
+		desc: "Open another shared word so the team can split the work.",
+		max: 4,
+		base: 40,
+		growth: 2.35,
+		unlock: { lifetime: 0 },
+	},
+	{
 		id: "payday",
 		name: "Heavier Purse",
 		desc: "Each solve pays more coins.",
@@ -26,6 +35,15 @@ export const UPGRADES = [
 		max: 1,
 		base: 20,
 		growth: 1,
+		unlock: { lifetime: 0 },
+	},
+	{
+		id: "spark",
+		name: "Ink Spark",
+		desc: "Fill one random correct letter. Each level shortens the cooldown.",
+		max: 6,
+		base: 30,
+		growth: 1.55,
 		unlock: { lifetime: 0 },
 	},
 	{
@@ -215,6 +233,7 @@ export function defaultVault() {
 		streak: 0,
 		solves: 0,
 		fails: 0,
+		credits: {},
 		upgrades: Object.fromEntries(UPGRADES.map((item) => [item.id, 0])),
 		recent: [],
 		log: [],
@@ -237,11 +256,17 @@ export function upgradeCost(id, level) {
 	return Math.floor(spec.base * spec.growth ** level);
 }
 
+export function totalUpgradeLevels(vault) {
+	return UPGRADES.reduce((sum, spec) => sum + levelOf(vault, spec.id), 0);
+}
+
 export function upgradeUnlocked(vault, id) {
 	const spec = upgradeById(id);
 	if (!spec) return false;
 	if (levelOf(vault, id) > 0) return true;
-	return Number(vault?.lifetime || 0) >= Number(spec.unlock?.lifetime || 0);
+	const index = UPGRADES.findIndex((item) => item.id === id);
+	const visible = Math.min(UPGRADES.length, 2 + totalUpgradeLevels(vault));
+	return index < visible;
 }
 
 export function canBuy(vault, id) {
@@ -287,6 +312,16 @@ export function nextWordDelayMs(vault) {
 
 export function shelfCount(vault) {
 	return 1 + levelOf(vault, "shelf");
+}
+
+export function slotCount(vault) {
+	return 1 + levelOf(vault, "slots");
+}
+
+export function sparkCooldownMs(vault) {
+	const level = levelOf(vault, "spark");
+	if (!level) return 0;
+	return Math.max(4000, 16000 - level * 2000);
 }
 
 export function scrapPay(vault, absentCount) {
@@ -395,6 +430,12 @@ export function applySolve(vault, report, now = Date.now()) {
 		next.solves += 1;
 		next.streak += 1;
 		next.lastSolveAt = now;
+		const playerId = String(report.playerId || report.name || "someone");
+		const previous = next.credits?.[playerId] || { name: report.name || "Someone", solves: 0 };
+		next.credits = {
+			...(next.credits || {}),
+			[playerId]: { name: report.name || previous.name, solves: Number(previous.solves || 0) + 1 },
+		};
 	} else {
 		next.fails += 1;
 		next.streak = 0;
@@ -460,6 +501,15 @@ export function sanitizeVault(raw) {
 	vault.streak = Math.max(0, Math.floor(Number(raw.streak || 0)));
 	vault.solves = Math.max(0, Math.floor(Number(raw.solves || 0)));
 	vault.fails = Math.max(0, Math.floor(Number(raw.fails || 0)));
+	vault.credits = {};
+	if (raw.credits && typeof raw.credits === "object") {
+		for (const [id, entry] of Object.entries(raw.credits).slice(0, 24)) {
+			vault.credits[String(id).slice(0, 40)] = {
+				name: String(entry?.name || "Guest").slice(0, 18),
+				solves: Math.max(0, Math.floor(Number(entry?.solves || 0))),
+			};
+		}
+	}
 	vault.lastSolveAt = Number(raw.lastSolveAt || 0);
 	vault.updatedAt = Number(raw.updatedAt || Date.now());
 	vault.recent = Array.isArray(raw.recent) ? raw.recent.slice(0, 24) : [];
@@ -498,5 +548,7 @@ export function describeUpgrade(vault, id) {
 	if (id === "scrap") return level ? `${scrapPay(vault, 3)} coins from 3 wrong letters` : "locked";
 	if (id === "strict") return level ? "clue breaks are blocked" : "locked";
 	if (id === "shelf") return `${shelfCount(vault)} word${shelfCount(vault) === 1 ? "" : "s"} on the desk`;
+	if (id === "slots") return `${slotCount(vault)} shared word${slotCount(vault) === 1 ? "" : "s"}`;
+	if (id === "spark") return level ? `ready every ${(sparkCooldownMs(vault) / 1000).toFixed(0)}s` : "locked";
 	return "";
 }

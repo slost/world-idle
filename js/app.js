@@ -12,18 +12,18 @@ import {
 	crowCooldownMs,
 	defaultVault,
 	describeUpgrade,
-	goldenChance,
 	internIntervalMs,
 	levelOf,
 	maxGuesses,
 	nextWordDelayMs,
 	prestigeCost,
-	rollLength,
 	sanitizeVault,
 	scrapPay,
 	scribeIntervalMs,
 	shelfCount,
+	slotCount,
 	solvePay,
+	sparkCooldownMs,
 	upgradeCost,
 } from "./economy.js";
 import {
@@ -32,6 +32,7 @@ import {
 	cleanPassword,
 	cleanChat,
 	connectRoom,
+	roomIdForPassword,
 } from "./net.js";
 import {
 	avatarHue,
@@ -40,14 +41,26 @@ import {
 	guessAdvanced,
 	initials,
 } from "./roster.js";
-import { loadName, loadTheme, loadVault, roomKey, saveName, saveTheme, saveVault, soloKey } from "./storage.js";
+import {
+	clearSave,
+	hasSavedGame,
+	loadName,
+	loadSave,
+	loadTheme,
+	roomKey,
+	saveGame,
+	saveName,
+	saveTheme,
+	soloKey,
+} from "./storage.js";
+import { dealSlot, rememberSlot, sanitizeSlot, sanitizeSlots } from "./slots.js";
+import { latinLetterFromKey } from "./thai.js";
 import {
 	filterAnswers,
 	fitsHistory,
 	isAllowedGuess,
 	keyboardMarks,
 	missingGreens,
-	pickAnswer,
 	scoreGuess,
 	suggestAnswer,
 	vowelsIn,
@@ -61,16 +74,17 @@ const state = {
 	password: "",
 	net: null,
 	vault: defaultVault(),
+	slots: [],
+	slotIndex: 0,
+	drafts: {},
 	board: null,
 	busy: false,
 	message: "",
 	hint: "",
 	toast: "",
-	scribeAt: 0,
 	crowAt: 0,
+	sparkAt: 0,
 	internAt: 0,
-	nextBoardAt: 0,
-	undoLeft: 0,
 	saveKey: soloKey(),
 	isHost: true,
 	guessSeq: 0,
@@ -79,10 +93,14 @@ const state = {
 	rosterSig: "",
 	shopSig: "",
 	boardSig: "",
+	slotSig: "",
 	chatSig: "",
 	history: [],
 	chat: [],
 	followBoard: true,
+	pendingGuess: false,
+	pendingAt: 0,
+	saveChoice: null,
 };
 
 function now() {
@@ -99,14 +117,40 @@ function setToast(text) {
 	}, 2200);
 }
 
+function currentSlot() {
+	return state.slots[state.slotIndex] || null;
+}
+
+function currentDraft() {
+	return String(state.drafts[state.slotIndex] || "");
+}
+
+function setDraft(text) {
+	state.drafts[state.slotIndex] = text;
+}
+
+function syncBoardView() {
+	const slot = currentSlot();
+	state.board = slot ? { ...slot, current: currentDraft() } : null;
+	state.history = slot?.history || [];
+	state.busy = Boolean(slot && slot.status !== "play");
+}
+
 function persist() {
-	saveVault(state.saveKey, state.vault);
+	saveGame(state.saveKey, state.vault, state.slots);
 }
 
 function publishVault() {
 	persist();
 	if (state.net && state.isHost) {
 		state.net.vaultState.set(sanitizeVault(state.vault));
+	}
+}
+
+function publishSlots() {
+	persist();
+	if (state.net && state.isHost) {
+		state.net.slotState.set(sanitizeSlots(state.slots, state.vault));
 	}
 }
 
@@ -125,6 +169,8 @@ function refreshHostFlag() {
 	if (state.net && state.isHost && state.vault.hostId !== state.net.userId) {
 		state.vault = sanitizeVault({ ...state.vault, hostId: state.net.userId, rev: state.vault.rev + 1 });
 		publishVault();
+		ensureSlots();
+		publishSlots();
 	}
 }
 
@@ -132,50 +178,60 @@ function emptyLocked(length) {
 	return Array(length).fill("");
 }
 
-function rememberBoard() {
-	if (!state.board || state.board.status === "play") return;
-	state.history.push({
-		length: state.board.length,
-		golden: state.board.golden,
-		guesses: state.board.guesses.map((guess) => ({ word: guess.word, marks: [...guess.marks] })),
-		status: state.board.status,
-	});
-	const keep = Math.max(0, shelfCount(state.vault) - 1);
-	state.history = keep ? state.history.slice(-keep) : [];
-	state.followBoard = true;
+function freshSlot(index, history = []) {
+	const slot = dealSlot(state.vault, index, Math.random, state.vault.recent);
+	slot.history = history;
+	slot.scribeAt = now() + (scribeIntervalMs(state.vault) || 0);
+	return slot;
 }
 
-function dealBoard() {
-	rememberBoard();
-	const length = rollLength(state.vault);
-	const answer = pickAnswer(length, Math.random, state.vault.recent);
-	const golden = Math.random() < goldenChance(state.vault);
-	const locked = emptyLocked(length);
-	const free = Math.min(levelOf(state.vault, "freeink"), length);
-	const spots = [...Array(length).keys()];
-	for (let i = 0; i < free; i += 1) {
-		const pick = spots.splice(Math.floor(Math.random() * spots.length), 1)[0];
-		locked[pick] = answer[pick];
+function ensureSlots() {
+	const count = slotCount(state.vault);
+	const next = [];
+	for (let i = 0; i < count; i += 1) {
+		const existing = state.slots[i];
+		if (existing?.answer) {
+			next.push({ ...existing, index: i });
+		} else {
+			next.push(freshSlot(i, existing?.history || []));
+		}
 	}
-	state.board = {
-		length,
-		answer,
-		golden,
-		guesses: [],
-		current: "",
-		locked,
-		status: "play",
-		startedAt: now(),
-	};
-	state.undoLeft = levelOf(state.vault, "undo");
+	state.slots = next;
+	if (state.slotIndex >= count) state.slotIndex = 0;
+	for (const key of Object.keys(state.drafts)) {
+		if (Number(key) >= count) delete state.drafts[key];
+	}
+	syncBoardView();
+}
+
+function dealAllSlots() {
+	state.slots = [];
+	state.drafts = {};
+	state.slotIndex = 0;
+	ensureSlots();
 	state.hint = "";
-	state.message = golden ? "A golden word is on the desk." : "";
-	state.scribeAt = now() + (scribeIntervalMs(state.vault) || 0);
+	state.message = currentSlot()?.golden ? "A golden word is on the desk." : "";
 	state.crowAt = now();
-	state.nextBoardAt = 0;
 	state.boardSig = "";
+	state.slotSig = "";
+	publishSlots();
 	publishProfile();
 	render();
+}
+
+function redealSlot(index) {
+	const previous = state.slots[index];
+	const kept = previous ? rememberSlot(previous, state.vault) : { history: [] };
+	state.slots[index] = freshSlot(index, kept.history || []);
+	delete state.drafts[index];
+	if (state.slotIndex === index) {
+		state.hint = "";
+		state.message = state.slots[index].golden ? "A golden word is on the desk." : "";
+		state.followBoard = true;
+		state.boardSig = "";
+		state.pendingGuess = false;
+	}
+	syncBoardView();
 }
 
 function currentGuessPrefix() {
@@ -204,42 +260,107 @@ function fillCurrentFromLocked() {
 }
 
 function typeLetter(letter) {
+	syncBoardView();
 	const board = state.board;
-	if (!board || board.status !== "play" || state.busy) return;
+	if (!board || board.status !== "play" || state.pendingGuess) return;
 	if (levelOf(state.vault, "strict") && keyboardMarks(board.guesses)[letter] === "absent") {
 		shake("That letter is already ruled out.");
 		return;
 	}
 	const filled = fillCurrentFromLocked().filter(Boolean).length;
 	if (filled >= board.length) return;
-	board.current += letter;
+	setDraft(currentDraft() + letter);
 	state.message = "";
 	render();
 }
 
 function eraseLetter() {
+	syncBoardView();
 	const board = state.board;
-	if (!board || board.status !== "play" || state.busy) return;
-	board.current = board.current.slice(0, -1);
+	if (!board || board.status !== "play" || state.pendingGuess) return;
+	setDraft(currentDraft().slice(0, -1));
 	state.message = "";
 	render();
 }
 
-function revealLetter(count = 1) {
-	const board = state.board;
-	if (!board || board.status !== "play") return;
-	for (let n = 0; n < count; n += 1) {
-		const spots = missingGreens(board.answer, board.locked);
-		if (!spots.length) return;
-		const index = spots[Math.floor(Math.random() * spots.length)];
-		board.locked[index] = board.answer[index];
+function clearDraftIfLockedGrew(previousLocked, nextLocked) {
+	const before = (previousLocked || []).join("");
+	const after = (nextLocked || []).join("");
+	if (after !== before && currentDraft()) {
+		setDraft("");
 	}
+}
+
+function revealOnSlot(index, count = 1) {
+	const slot = state.slots[index];
+	if (!slot || slot.status !== "play") return false;
+	const previous = [...slot.locked];
+	let changed = false;
+	for (let n = 0; n < count; n += 1) {
+		const spots = missingGreens(slot.answer, slot.locked);
+		if (!spots.length) break;
+		const pick = spots[Math.floor(Math.random() * spots.length)];
+		slot.locked[pick] = slot.answer[pick];
+		changed = true;
+	}
+	if (changed && state.slotIndex === index) clearDraftIfLockedGrew(previous, slot.locked);
+	if (changed) {
+		publishSlots();
+		syncBoardView();
+		render();
+	}
+	return changed;
+}
+
+function revealLetter(count = 1) {
+	if (!state.isHost && state.net) {
+		state.net.sparkAction.send({ slot: state.slotIndex, count, echo: true }, { target: electHostId(state.net, state.vault) });
+		return;
+	}
+	revealOnSlot(state.slotIndex, count);
+}
+
+function applyGuess(slotIndex, word, player) {
+	const slot = state.slots[slotIndex];
+	if (!slot || slot.status !== "play") return { ok: false, reason: "That slot is waiting." };
+	const guess = String(word || "").toLowerCase();
+	if (guess.length !== slot.length) return { ok: false, reason: "Need a full word." };
+	if (!isAllowedGuess(guess)) return { ok: false, reason: "That word is not in the dictionary." };
+	if (levelOf(state.vault, "strict") && !fitsHistory(guess, slot.guesses)) {
+		return { ok: false, reason: "That guess breaks your clues." };
+	}
+	const marks = scoreGuess(guess, slot.answer);
+	slot.guesses.push({ word: guess, marks });
+	if (levelOf(state.vault, "latch")) {
+		for (let i = 0; i < marks.length; i += 1) {
+			if (marks[i] === "correct") slot.locked[i] = guess[i];
+		}
+	}
+	const local = player.id === localUserId();
+	if (local) {
+		setDraft("");
+		announceGuess(guess, marks);
+	}
+	awardScrap(marks.filter((mark) => mark === "absent").length, player);
+	if (guess === slot.answer) {
+		finishSlot(slotIndex, true, player);
+		return { ok: true };
+	}
+	if (slot.guesses.length >= maxGuesses(state.vault)) {
+		finishSlot(slotIndex, false, player);
+		return { ok: true };
+	}
+	publishSlots();
+	if (local) publishProfile();
+	syncBoardView();
 	render();
+	return { ok: true };
 }
 
 function submitGuess() {
+	syncBoardView();
 	const board = state.board;
-	if (!board || board.status !== "play" || state.busy) return;
+	if (!board || board.status !== "play" || state.pendingGuess) return;
 	const chars = fillCurrentFromLocked();
 	if (chars.some((letter) => !letter)) {
 		shake("Need a full word.");
@@ -254,28 +375,15 @@ function submitGuess() {
 		shake("That guess breaks your clues.");
 		return;
 	}
-	const marks = scoreGuess(word, board.answer);
 	state.message = "";
-	board.guesses.push({ word, marks });
-	board.current = "";
-	announceGuess(word, marks);
-	awardScrap(marks.filter((mark) => mark === "absent").length);
-	if (levelOf(state.vault, "latch")) {
-		for (let i = 0; i < marks.length; i += 1) {
-			if (marks[i] === "correct") board.locked[i] = word[i];
-		}
-	}
-	state.followBoard = true;
-	if (word === board.answer) {
-		finishBoard(true);
+	const player = { id: localUserId(), name: state.name };
+	if (!state.net || state.isHost) {
+		applyGuess(state.slotIndex, word, player);
 		return;
 	}
-	if (board.guesses.length >= maxGuesses(state.vault)) {
-		finishBoard(false);
-		return;
-	}
-	publishProfile();
-	render();
+	state.pendingGuess = true;
+	state.pendingAt = now();
+	state.net.guessAction.send({ slot: state.slotIndex, word }, { target: electHostId(state.net, state.vault) });
 }
 
 function shake(text) {
@@ -286,30 +394,30 @@ function shake(text) {
 	$("board")?.classList.add("shake");
 }
 
-function finishBoard(won) {
-	const board = state.board;
-	board.status = won ? "won" : "lost";
-	state.busy = true;
+function finishSlot(index, won, player) {
+	const slot = state.slots[index];
+	slot.status = won ? "won" : "lost";
+	slot.nextAt = now() + nextWordDelayMs(state.vault);
 	const lucky = won && Math.random() < levelOf(state.vault, "lucky") * 0.08;
 	const report = {
-		name: state.name,
-		word: board.answer,
-		length: board.length,
-		guessesUsed: board.guesses.length,
+		playerId: player.id,
+		name: player.name,
+		word: slot.answer,
+		length: slot.length,
+		guessesUsed: slot.guesses.length,
 		won,
-		golden: board.golden,
+		golden: slot.golden,
 		lucky,
 	};
-	if (!state.net || state.isHost) {
-		applyReport(report);
-	} else {
-		state.net.solveAction.send(report, { target: electHostId(state.net, state.vault) });
-		const preview = solvePay(state.vault, report);
-		setToast(won ? `Sent solve · about ${preview} coins` : `Board missed · salvaging coins`);
+	applyReport(report);
+	if (state.slotIndex === index) {
+		setDraft("");
+		state.message = won ? "Cracked." : `The word was ${slot.answer.toUpperCase()}.`;
+		state.pendingGuess = false;
+		publishProfile();
 	}
-	state.message = won ? "Cracked." : `The word was ${board.answer.toUpperCase()}.`;
-	state.nextBoardAt = now() + nextWordDelayMs(state.vault);
-	publishProfile();
+	publishSlots();
+	syncBoardView();
 	render();
 }
 
@@ -317,6 +425,7 @@ function applyReport(report) {
 	const result = applySolve(state.vault, report);
 	state.vault = result.vault;
 	publishVault();
+	publishProfile();
 	if (report.won && state.net) {
 		state.net.echoAction.send({ from: state.net.userId, letters: levelOf(state.vault, "echo") });
 	}
@@ -324,15 +433,21 @@ function applyReport(report) {
 }
 
 function undoGuess() {
-	const board = state.board;
-	if (!board || board.status !== "play" || !board.guesses.length || state.undoLeft <= 0) return;
-	board.guesses.pop();
-	state.undoLeft -= 1;
-	state.message = "Last guess lifted.";
-	render();
+	const slot = currentSlot();
+	if (!slot || slot.status !== "play" || !slot.guesses.length || slot.undoLeft <= 0) return;
+	if (!state.net || state.isHost) {
+		slot.guesses.pop();
+		slot.undoLeft -= 1;
+		state.message = "Last guess lifted.";
+		publishSlots();
+		render();
+		return;
+	}
+	state.net.undoAction.send({ slot: state.slotIndex }, { target: electHostId(state.net, state.vault) });
 }
 
 function askCrow() {
+	syncBoardView();
 	if (!levelOf(state.vault, "crow") || !state.board || state.board.status !== "play") return;
 	if (now() < state.crowAt) {
 		setToast("The crow is still thinking.");
@@ -346,13 +461,33 @@ function askCrow() {
 }
 
 function useHint() {
+	syncBoardView();
 	if (!state.hint || !state.board || state.board.status !== "play") return;
 	const hint = state.hint.toLowerCase();
 	const letters = [];
 	for (let i = 0; i < state.board.length; i += 1) {
 		if (!state.board.locked[i]) letters.push(hint[i]);
 	}
-	state.board.current = letters.join("");
+	setDraft(letters.join(""));
+	render();
+}
+
+function useSpark() {
+	const slot = currentSlot();
+	if (!levelOf(state.vault, "spark") || !slot || slot.status !== "play") return;
+	if (now() < state.sparkAt) {
+		setToast("Ink spark is cooling down.");
+		return;
+	}
+	state.sparkAt = now() + sparkCooldownMs(state.vault);
+	if (!state.net || state.isHost) {
+		revealOnSlot(state.slotIndex, 1);
+		state.message = "Ink spark filled a letter.";
+		render();
+		return;
+	}
+	state.net.sparkAction.send({ slot: state.slotIndex, count: 1 }, { target: electHostId(state.net, state.vault) });
+	state.message = "Ink spark sent.";
 	render();
 }
 
@@ -362,7 +497,15 @@ function buy(id) {
 		const result = buyUpgrade(state.vault, id);
 		if (result.ok) {
 			state.vault = result.vault;
+			if (id === "slots" || id === "shelf") ensureSlots();
+			if (id === "shelf") {
+				state.slots = state.slots.map((slot) => {
+					const keep = Math.max(0, shelfCount(state.vault) - 1);
+					return { ...slot, history: keep ? (slot.history || []).slice(-keep) : [] };
+				});
+			}
 			publishVault();
+			publishSlots();
 			setToast(`Upgraded ${upgradeByIdSafe(id)}`);
 			render();
 		}
@@ -382,19 +525,25 @@ function prestige() {
 		if (result.ok) {
 			state.vault = result.vault;
 			publishVault();
-			dealBoard();
+			dealAllSlots();
 		}
 		return;
 	}
 	state.net.prestigeAction.send({ ok: true }, { target: electHostId(state.net, state.vault) });
 }
 
+function personalSolves(userId, name) {
+	const credit = state.vault.credits?.[userId] || state.vault.credits?.[name];
+	return Number(credit?.solves || 0);
+}
+
 function publishProfile() {
+	syncBoardView();
 	if (!state.net || !state.board) return;
 	const last = state.board.guesses[state.board.guesses.length - 1];
 	state.net.profile.set({
 		name: state.name,
-		solves: state.vault.solves,
+		solves: personalSolves(state.net.userId, state.name),
 		length: state.board.length,
 		row: state.board.guesses.length,
 		pattern: last ? patternCode(last.marks) : "",
@@ -403,10 +552,11 @@ function publishProfile() {
 		status: state.board.status,
 		streak: state.vault.streak,
 		max: maxGuesses(state.vault),
+		slot: state.slotIndex,
 	});
 }
 
-function awardScrap(absent) {
+function awardScrap(absent, player = { id: localUserId(), name: state.name }) {
 	const pay = scrapPay(state.vault, absent);
 	if (!pay) return;
 	if (!state.net || state.isHost) {
@@ -414,7 +564,7 @@ function awardScrap(absent) {
 		if (!result.pay) return;
 		state.vault = result.vault;
 		publishVault();
-		setToast(`+${result.pay} scrap coins`);
+		if (player.id === localUserId()) setToast(`+${result.pay} scrap coins`);
 		return;
 	}
 	state.net.scrapAction.send({ absent }, { target: electHostId(state.net, state.vault) });
@@ -491,6 +641,7 @@ function applyRemoteVault(raw, context = {}) {
 		state.vault = incoming;
 		state.isHost = false;
 		persist();
+		publishProfile();
 		render();
 		return;
 	}
@@ -499,6 +650,60 @@ function applyRemoteVault(raw, context = {}) {
 	state.vault = incoming;
 	persist();
 	refreshHostFlag();
+	if (state.isHost) {
+		ensureSlots();
+		publishSlots();
+	}
+	publishProfile();
+	render();
+}
+
+function adoptRemoteSlots(raw) {
+	const count = slotCount(state.vault);
+	const list = Array.isArray(raw) ? raw : [];
+	const slots = [];
+	for (let i = 0; i < count; i += 1) {
+		const slot = list[i] ? sanitizeSlot(list[i], i, state.vault) : null;
+		if (slot?.answer) slots.push(slot);
+		else if (state.slots[i]?.answer) slots.push(state.slots[i]);
+		else return null;
+	}
+	return slots;
+}
+
+function applyRemoteSlots(raw) {
+	if (!raw || !state.net || state.isHost) return;
+	const incoming = adoptRemoteSlots(raw);
+	if (!incoming) return;
+	const previous = currentSlot();
+	state.slots = incoming;
+	if (state.slotIndex >= state.slots.length) state.slotIndex = 0;
+	const next = currentSlot();
+	if (!previous || !next || previous.startedAt !== next.startedAt) {
+		setDraft("");
+		state.pendingGuess = false;
+		state.followBoard = true;
+		state.boardSig = "";
+		state.hint = "";
+		if (next?.status === "won") state.message = "Cracked.";
+		else if (next?.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}.`;
+		else if (next?.golden) state.message = "A golden word is on the desk.";
+	} else {
+		clearDraftIfLockedGrew(previous.locked, next.locked);
+		if (next.guesses.length !== previous.guesses.length) {
+			setDraft("");
+			if (state.pendingGuess && next.guesses.length > previous.guesses.length) {
+				const last = next.guesses[next.guesses.length - 1];
+				announceGuess(last.word, last.marks);
+			}
+			state.pendingGuess = false;
+			if (next.status === "won") state.message = "Cracked.";
+			else if (next.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}.`;
+		}
+	}
+	syncBoardView();
+	persist();
+	publishProfile();
 	render();
 }
 
@@ -512,27 +717,80 @@ async function waitForRemoteVault(net, timeoutMs = 2500) {
 	return net.vaultState.get();
 }
 
-async function startSolo() {
-	state.mode = "play";
-	state.name = cleanName($("name").value);
-	saveName(state.name);
-	state.net = null;
-	state.isHost = true;
+async function waitForRemoteSlots(net, timeoutMs = 2500) {
+	const started = now();
+	while (now() - started < timeoutMs) {
+		if (net.slotState.get()) return net.slotState.get();
+		if (Object.keys(net.room.getUsers()).length === 0 && now() - started > 700) return null;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+	}
+	return net.slotState.get();
+}
+
+function askSaveChoice(label) {
+	$("save-choice").hidden = false;
+	$("save-choice-text").textContent = `A save exists for ${label}. Continue or start fresh?`;
+	$("join-room").disabled = true;
+	$("play-solo").disabled = true;
+	return new Promise((resolve) => {
+		state.saveChoice = resolve;
+	});
+}
+
+function finishSaveChoice(choice) {
+	if (!state.saveChoice) return;
+	const resolve = state.saveChoice;
+	state.saveChoice = null;
+	$("save-choice").hidden = true;
+	$("join-room").disabled = false;
+	$("play-solo").disabled = false;
+	resolve(choice);
+}
+
+function resetPlayState() {
 	state.guessSeq = 0;
 	state.lastGuess = null;
 	state.seenGuess = new Map();
 	state.rosterSig = "";
 	state.shopSig = "";
 	state.boardSig = "";
+	state.slotSig = "";
 	state.chatSig = "";
-	state.history = [];
 	state.chat = [];
 	state.followBoard = true;
+	state.pendingGuess = false;
+	state.drafts = {};
+	state.sparkAt = 0;
+	state.hint = "";
+	state.message = "";
+}
+
+async function startSolo() {
+	state.name = cleanName($("name").value);
+	saveName(state.name);
 	state.saveKey = soloKey();
-	state.vault = loadVault(state.saveKey);
+	let saved = loadSave(state.saveKey);
+	if (hasSavedGame(state.saveKey)) {
+		const choice = await askSaveChoice("this solo vault");
+		if (choice === "fresh") {
+			clearSave(state.saveKey);
+			saved = { vault: defaultVault(), slots: null };
+		}
+	}
+	state.mode = "play";
+	state.net = null;
+	state.isHost = true;
+	resetPlayState();
+	state.vault = saved.vault;
+	state.slots = saved.slots ? sanitizeSlots(saved.slots, state.vault) : [];
+	ensureSlots();
 	state.internAt = now() + (internIntervalMs(state.vault) || 0);
 	showPlay();
-	dealBoard();
+	if (!saved.slots) dealAllSlots();
+	else {
+		publishProfile();
+		render();
+	}
 }
 
 async function startRoom() {
@@ -541,6 +799,18 @@ async function startRoom() {
 	if (password.length < 3) {
 		$("lobby-error").textContent = "Password must be at least 3 characters.";
 		return;
+	}
+	const roomId = await roomIdForPassword(password);
+	const saveKey = roomKey(roomId);
+	let saved = loadSave(saveKey);
+	let fresh = false;
+	if (hasSavedGame(saveKey)) {
+		const choice = await askSaveChoice("this room");
+		fresh = choice === "fresh";
+		if (fresh) {
+			clearSave(saveKey);
+			saved = { vault: defaultVault(), slots: null };
+		}
 	}
 	$("lobby-error").textContent = "Opening the vault…";
 	$("join-room").disabled = true;
@@ -551,23 +821,18 @@ async function startRoom() {
 		const net = await connectRoom({ password, name });
 		state.net = net;
 		state.mode = "play";
-		state.guessSeq = 0;
-		state.lastGuess = null;
-		state.seenGuess = new Map();
-		state.rosterSig = "";
-		state.shopSig = "";
-		state.boardSig = "";
-		state.chatSig = "";
-		state.history = [];
-		state.chat = [];
-		state.followBoard = true;
+		resetPlayState();
 		state.saveKey = roomKey(net.roomId);
-		const local = loadVault(state.saveKey);
-		state.vault = local;
+		state.vault = saved.vault;
+		state.slots = saved.slots ? sanitizeSlots(saved.slots, state.vault) : [];
 		net.vaultState.onChange((value, context) => applyRemoteVault(value, context), { replay: true });
+		net.slotState.onChange((value) => applyRemoteSlots(value), { replay: true });
 		net.room.onUserJoin(() => {
 			refreshHostFlag();
-			if (state.isHost) publishVault();
+			if (state.isHost) {
+				publishVault();
+				publishSlots();
+			}
 			render();
 		});
 		net.room.onUserLeave(() => {
@@ -576,16 +841,36 @@ async function startRoom() {
 		});
 		net.room.onPeerJoin(() => render());
 		net.room.onPeerLeave(() => render());
-		net.solveAction.onMessage((report, { userId }) => {
+		net.guessAction.onMessage((payload, { userId }) => {
 			if (!state.isHost) return;
-			applyReport({ ...report, name: net.profile.get(userId)?.name || report.name || "Teammate" });
+			const profile = net.profile.get(userId) || {};
+			applyGuess(Number(payload?.slot || 0), payload?.word, {
+				id: userId,
+				name: profile.name || "Teammate",
+			});
+		});
+		net.sparkAction.onMessage((payload) => {
+			if (!state.isHost) return;
+			revealOnSlot(Number(payload?.slot || 0), Math.max(1, Math.min(3, Number(payload?.count || 1))));
+		});
+		net.undoAction.onMessage((payload) => {
+			if (!state.isHost) return;
+			const slot = state.slots[Number(payload?.slot || 0)];
+			if (!slot || slot.status !== "play" || !slot.guesses.length || slot.undoLeft <= 0) return;
+			slot.guesses.pop();
+			slot.undoLeft -= 1;
+			publishSlots();
+			render();
 		});
 		net.buyAction.onMessage(({ id }) => {
 			if (!state.isHost) return;
 			const result = buyUpgrade(state.vault, id);
 			if (result.ok) {
 				state.vault = result.vault;
+				ensureSlots();
 				publishVault();
+				publishSlots();
+				render();
 			}
 		});
 		net.prestigeAction.onMessage(() => {
@@ -594,6 +879,7 @@ async function startRoom() {
 			if (result.ok) {
 				state.vault = result.vault;
 				publishVault();
+				dealAllSlots();
 			}
 		});
 		net.echoAction.onMessage((payload, { userId }) => {
@@ -611,6 +897,7 @@ async function startRoom() {
 		net.vaultPull.onMessage((payload) => {
 			if (!state.isHost || !payload?.want) return;
 			publishVault();
+			publishSlots();
 		});
 		net.scrapAction.onMessage((payload) => {
 			if (!state.isHost) return;
@@ -630,22 +917,41 @@ async function startRoom() {
 			await net.vaultPull.send({ want: true });
 			remote = await waitForRemoteVault(net, 2500);
 		}
+		let remoteSlots = net.slotState.get() || await waitForRemoteSlots(net, 1800);
 		if (remote?.hostId && remote.hostId !== net.userId && onlineIdsInclude(remote.hostId)) {
 			state.vault = sanitizeVault(remote);
 			state.isHost = false;
+			if (!remoteSlots) remoteSlots = await waitForRemoteSlots(net, 2500);
+			state.slots = remoteSlots ? (adoptRemoteSlots(remoteSlots) || []) : [];
 		} else if (!Object.keys(net.room.getUsers()).length || !remote?.hostId) {
-			state.vault = sanitizeVault({ ...(remote || local), hostId: net.userId, rev: ((remote || local).rev || 0) + 1 });
+			const base = fresh ? defaultVault() : (remote || saved.vault);
+			state.vault = sanitizeVault({ ...base, hostId: net.userId, rev: (base.rev || 0) + 1 });
 			state.isHost = true;
+			if (!fresh && saved.slots) state.slots = sanitizeSlots(saved.slots, state.vault);
+			else if (remoteSlots && !fresh) state.slots = sanitizeSlots(remoteSlots, state.vault);
+			else state.slots = [];
+			ensureSlots();
 			publishVault();
+			publishSlots();
 		} else {
 			state.vault = sanitizeVault(remote);
 			refreshHostFlag();
-			if (state.isHost) publishVault();
+			if (state.isHost) {
+				if (remoteSlots) state.slots = sanitizeSlots(remoteSlots, state.vault);
+				ensureSlots();
+				publishVault();
+				publishSlots();
+			} else {
+				if (!remoteSlots) remoteSlots = await waitForRemoteSlots(net, 2500);
+				state.slots = remoteSlots ? (adoptRemoteSlots(remoteSlots) || []) : [];
+			}
 		}
+		if (state.isHost) ensureSlots();
 		state.internAt = now() + (internIntervalMs(state.vault) || 0);
 		$("lobby-error").textContent = "";
 		showPlay();
-		dealBoard();
+		publishProfile();
+		render();
 		history.replaceState(null, "", `#${encodeURIComponent(password)}`);
 	} catch (error) {
 		$("lobby-error").textContent = error.message || "Could not open that room.";
@@ -669,16 +975,40 @@ function leaveToLobby() {
 	$("lobby").hidden = false;
 	document.body.classList.remove("in-game");
 	$("join-room").disabled = false;
+	$("play-solo").disabled = false;
 }
 
 function tick() {
 	if (state.mode !== "play") return;
 	refreshHostFlag();
+	syncBoardView();
 	const t = now();
-	if (state.board?.status === "play" && scribeIntervalMs(state.vault) && t >= state.scribeAt) {
-		revealLetter(1);
-		state.scribeAt = t + scribeIntervalMs(state.vault);
-		state.message = "The scribe inked a letter.";
+	if (state.isHost) {
+		const scribeMs = scribeIntervalMs(state.vault);
+		for (let i = 0; i < state.slots.length; i += 1) {
+			const slot = state.slots[i];
+			if (!slot || slot.status !== "play" || !scribeMs) continue;
+			if (!slot.scribeAt) slot.scribeAt = t + scribeMs;
+			if (t >= slot.scribeAt) {
+				const previous = [...slot.locked];
+				revealOnSlot(i, 1);
+				slot.scribeAt = t + scribeMs;
+				if (state.slotIndex === i) {
+					clearDraftIfLockedGrew(previous, slot.locked);
+					state.message = "The scribe inked a letter.";
+				}
+				publishSlots();
+			}
+		}
+		for (let i = 0; i < state.slots.length; i += 1) {
+			const slot = state.slots[i];
+			if (slot && slot.status !== "play" && slot.nextAt && t >= slot.nextAt) {
+				redealSlot(i);
+				publishSlots();
+			}
+		}
+	} else if (state.pendingGuess && now() - state.pendingAt > 2200) {
+		state.pendingGuess = false;
 	}
 	if (state.isHost && internIntervalMs(state.vault) && t >= state.internAt) {
 		const result = applyInternTick(state.vault);
@@ -686,10 +1016,7 @@ function tick() {
 		publishVault();
 		state.internAt = t + internIntervalMs(state.vault);
 	}
-	if (state.busy && state.nextBoardAt && t >= state.nextBoardAt) {
-		state.busy = false;
-		dealBoard();
-	}
+	syncBoardView();
 }
 
 function renderLobbyHash() {
@@ -697,7 +1024,44 @@ function renderLobbyHash() {
 	if (hash && !$("password").value) $("password").value = hash;
 }
 
+function occupantsFor(slotIndex) {
+	return rosterEntries().filter((person) => Number(person.slot || 0) === slotIndex);
+}
+
+function renderSlots() {
+	const root = $("slot-bar");
+	const players = $("slot-players");
+	if (!root || !players) return;
+	const entries = rosterEntries();
+	const signature = [
+		state.slotIndex,
+		state.slots.length,
+		...state.slots.map((slot) => `${slot.status}:${slot.length}:${slot.guesses.length}`),
+		...entries.map((person) => `${person.id}:${person.slot || 0}:${person.name}`),
+	].join("|");
+	if (signature !== state.slotSig || !root.childElementCount) {
+		state.slotSig = signature;
+		root.replaceChildren();
+		state.slots.forEach((slot, index) => {
+			const button = document.createElement("button");
+			button.type = "button";
+			button.className = "slot-btn";
+			button.dataset.slot = String(index);
+			if (index === state.slotIndex) button.classList.add("active");
+			const count = occupantsFor(index).length;
+			button.textContent = `Slot ${index + 1}${count ? ` · ${count}` : ""}`;
+			button.title = slot.status === "play" ? `${slot.length} letters` : "Waiting for the next word";
+			root.appendChild(button);
+		});
+	}
+	const names = occupantsFor(state.slotIndex).map((person) => person.name || "Guest");
+	players.textContent = names.length
+		? `On this slot: ${names.join(", ")}`
+		: "No one is on this slot.";
+}
+
 function render() {
+	syncBoardView();
 	if (state.mode !== "play" || !state.board) return;
 	$("coin-count").textContent = String(state.vault.coins);
 	$("lifetime-count").textContent = String(state.vault.lifetime);
@@ -706,6 +1070,7 @@ function render() {
 	$("room-label").textContent = state.net ? `Room · ${state.isHost ? "host" : "guest"}` : "Solo vault";
 	$("toast").textContent = state.toast;
 	$("toast").hidden = !state.toast;
+	renderSlots();
 	renderBoard();
 	renderKeyboard();
 	renderShop();
@@ -723,9 +1088,14 @@ function render() {
 		: "";
 	$("vowel-line").textContent = vowels;
 	$("undo-btn").hidden = levelOf(state.vault, "undo") <= 0;
-	$("undo-btn").disabled = !state.board || state.board.status !== "play" || state.undoLeft <= 0 || !state.board.guesses.length;
+	$("undo-btn").disabled = !state.board || state.board.status !== "play" || (currentSlot()?.undoLeft || 0) <= 0 || !state.board.guesses.length;
 	$("crow-btn").hidden = levelOf(state.vault, "crow") <= 0;
 	$("use-hint").hidden = !state.hint;
+	const sparkLevel = levelOf(state.vault, "spark");
+	$("spark-btn").hidden = sparkLevel <= 0;
+	const sparkWait = Math.max(0, state.sparkAt - now());
+	$("spark-btn").disabled = !state.board || state.board.status !== "play" || sparkWait > 0;
+	$("spark-btn").textContent = sparkWait > 0 ? `Ink spark · ${Math.ceil(sparkWait / 1000)}s` : "Ink spark";
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
 		? `Rebind vault (${prestigeCost() * (state.vault.prestige + 1)} lifetime)`
@@ -739,6 +1109,7 @@ function renderBoard() {
 	const rows = maxGuesses(state.vault);
 	const live = fillCurrentFromLocked();
 	const signature = [
+		state.slotIndex,
 		board.startedAt,
 		board.status,
 		board.guesses.length,
@@ -852,13 +1223,20 @@ function rosterEntries() {
 	if (state.net) {
 		entries.push({
 			id: state.net.userId,
-			...(state.net.profile.get() || { name: state.name }),
+			...(state.net.profile.get() || { name: state.name, slot: state.slotIndex }),
 			self: true,
+			slot: state.slotIndex,
+			solves: personalSolves(state.net.userId, state.name),
 		});
 		const all = state.net.profile.getAll();
 		for (const [id, profile] of Object.entries(all)) {
 			if (id === state.net.userId) continue;
-			entries.push({ id, ...profile, self: false });
+			entries.push({
+				id,
+				...profile,
+				self: false,
+				solves: personalSolves(id, profile?.name),
+			});
 		}
 	} else {
 		entries.push({
@@ -871,6 +1249,8 @@ function rosterEntries() {
 			row: state.board?.guesses.length || 0,
 			max: maxGuesses(state.vault),
 			streak: state.vault.streak,
+			slot: state.slotIndex,
+			solves: personalSolves("solo", state.name),
 		});
 	}
 	return entries;
@@ -882,7 +1262,7 @@ function renderRoster() {
 	const entries = rosterEntries();
 	const signature = entries.map((person) => {
 		const host = state.net && electHostId(state.net, state.vault) === person.id ? "h" : "";
-		return [person.id, person.name, person.self ? "1" : "0", host, person.status || "play", person.word || "", person.pattern || "", person.row || 0, person.max || 6, person.streak || 0].join(":");
+		return [person.id, person.name, person.self ? "1" : "0", host, person.status || "play", person.word || "", person.pattern || "", person.row || 0, person.max || 6, person.streak || 0, person.slot || 0, person.solves || 0].join(":");
 	}).join("|");
 	if (signature === state.rosterSig && root.childElementCount) return;
 	state.rosterSig = signature;
@@ -893,7 +1273,9 @@ function renderRoster() {
 		button.className = "roster-icon";
 		button.dataset.user = person.id;
 		const host = state.net && electHostId(state.net, state.vault) === person.id;
-		const label = `${person.name || "Guest"}${person.self ? " · you" : ""}${host ? " · host" : ""}`;
+		const slotNo = Number(person.slot || 0) + 1;
+		const solves = Number(person.solves || 0);
+		const label = `${person.name || "Guest"}${person.self ? " · you" : ""}${host ? " · host" : ""} · slot ${slotNo} · ${solves} solved`;
 		button.title = person.word ? `${label}: ${String(person.word).toUpperCase()}` : label;
 		button.style.setProperty("--hue", String(avatarHue(person.id)));
 		const avatar = document.createElement("span");
@@ -904,8 +1286,7 @@ function renderRoster() {
 		name.textContent = person.name || "Guest";
 		const meta = document.createElement("span");
 		meta.className = "roster-meta";
-		const turn = `${Number(person.row || 0)}/${Number(person.max || 6)}`;
-		meta.textContent = `${Number(person.streak || 0)} · ${turn}`;
+		meta.textContent = `S${slotNo} · ${solves}`;
 		button.append(avatar, name, meta);
 		root.appendChild(button);
 	}
@@ -960,17 +1341,36 @@ function escapeHtml(value) {
 		.replaceAll('"', "&quot;");
 }
 
+function selectSlot(index) {
+	if (index < 0 || index >= state.slots.length) return;
+	state.slotIndex = index;
+	state.hint = "";
+	state.followBoard = true;
+	state.boardSig = "";
+	state.slotSig = "";
+	state.pendingGuess = false;
+	syncBoardView();
+	publishProfile();
+	render();
+}
+
 function onKey(event) {
 	if (state.mode !== "play") return;
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
 	if (event.key === "Enter") {
 		event.preventDefault();
 		submitGuess();
-	} else if (event.key === "Backspace") {
+		return;
+	}
+	if (event.key === "Backspace") {
 		event.preventDefault();
 		eraseLetter();
-	} else if (/^[a-zA-Z]$/.test(event.key)) {
-		typeLetter(event.key.toLowerCase());
+		return;
+	}
+	const letter = latinLetterFromKey(event);
+	if (letter) {
+		event.preventDefault();
+		typeLetter(letter);
 	}
 }
 
@@ -992,6 +1392,10 @@ function bind() {
 	$("board-scroll").addEventListener("scroll", () => {
 		$("board-scroll").classList.toggle("faded", $("board-scroll").scrollTop > 4);
 	});
+	$("slot-bar").addEventListener("click", (event) => {
+		const button = event.target.closest("[data-slot]");
+		if (button) selectSlot(Number(button.dataset.slot));
+	});
 	window.addEventListener("resize", () => {
 		if (state.mode !== "play") return;
 		state.followBoard = true;
@@ -1002,10 +1406,13 @@ function bind() {
 	renderLobbyHash();
 	$("play-solo").addEventListener("click", startSolo);
 	$("join-room").addEventListener("click", startRoom);
+	$("continue-save").addEventListener("click", () => finishSaveChoice("continue"));
+	$("fresh-save").addEventListener("click", () => finishSaveChoice("fresh"));
 	$("leave-btn").addEventListener("click", leaveToLobby);
 	$("undo-btn").addEventListener("click", undoGuess);
 	$("crow-btn").addEventListener("click", askCrow);
 	$("use-hint").addEventListener("click", useHint);
+	$("spark-btn").addEventListener("click", useSpark);
 	$("prestige-btn").addEventListener("click", prestige);
 	$("copy-invite").addEventListener("click", async () => {
 		const link = `${location.origin}${location.pathname}#${encodeURIComponent(state.password)}`;
