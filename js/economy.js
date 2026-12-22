@@ -10,7 +10,7 @@ export const SLOT_UPGRADES = [
 		name: "Extra Line",
 		desc: "This slot starts with 3 lines. Each level adds one more guess.",
 		max: 4,
-		base: 36,
+		base: 5,
 		growth: 1.85,
 		unlock: { lifetime: 0 },
 		scope: "slot",
@@ -335,10 +335,11 @@ export function levelOf(vault, id) {
 	return Number(vault?.upgrades?.[id] || 0);
 }
 
-export function upgradeCost(id, level) {
+export function upgradeCost(id, level, slotIndex = 0) {
 	const spec = upgradeById(id);
 	if (!spec) return Infinity;
-	return Math.floor(spec.base * spec.growth ** level);
+	const slotScale = id === "rows" ? Math.max(0, Math.floor(Number(slotIndex) || 0)) + 1 : 1;
+	return Math.floor(spec.base * slotScale * spec.growth ** level);
 }
 
 export function totalUpgradeLevels(vault) {
@@ -362,7 +363,7 @@ export function canBuy(vault, id, slotIndex = 0) {
 	if (!spec || !upgradeUnlocked(vault, id, slotIndex)) return false;
 	const level = spec.scope === "slot" ? slotLevel(vault, slotIndex, id) : levelOf(vault, id);
 	if (level >= spec.max) return false;
-	return vault.coins >= upgradeCost(id, level);
+	return vault.coins >= upgradeCost(id, level, slotIndex);
 }
 
 export function buyUpgrade(vault, id, slotIndex = 0) {
@@ -370,7 +371,7 @@ export function buyUpgrade(vault, id, slotIndex = 0) {
 	if (!canBuy(next, id, slotIndex)) return { ok: false, vault: next, reason: "Cannot buy that upgrade." };
 	const spec = upgradeById(id);
 	const level = spec.scope === "slot" ? slotLevel(next, slotIndex, id) : levelOf(next, id);
-	const cost = upgradeCost(id, level);
+	const cost = upgradeCost(id, level, slotIndex);
 	next.coins -= cost;
 	if (spec.scope === "slot") {
 		next.slotUpgrades = normalizeSlotUpgrades(next.slotUpgrades);
@@ -610,6 +611,15 @@ export function guessMultiplier(guessesUsed, won) {
 export function mercyPay(vault, length) {
 	const base = LENGTH_PAY[length] || 10;
 	return Math.max(1, Math.round(base * (0.12 + levelOf(vault, "mercy") * 0.08) * paydayMultiplier(vault) * prestigeMultiplier(vault)));
+}
+
+export function shownWinPay(vault, { length, golden = false } = {}) {
+	let pay = LENGTH_PAY[length] || 10;
+	pay *= paydayMultiplier(vault);
+	pay *= prestigeMultiplier(vault);
+	pay *= streakMultiplier(vault);
+	if (golden) pay *= 5;
+	return Math.max(1, Math.round(pay));
 }
 
 export function solvePay(vault, { length, guessesUsed, won, golden = false, lucky = false, combo = false }) {

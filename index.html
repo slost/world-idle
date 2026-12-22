@@ -9,7 +9,7 @@
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
-	<link rel="stylesheet" href="./css/game.css?v=12" />
+	<link rel="stylesheet" href="./css/game.css?v=14" />
 	<script>
 		try {
 			const saved = localStorage.getItem("wordmint:theme");
@@ -58,15 +58,15 @@
 
 	<main id="game" class="game" hidden>
 		<header class="topbar">
-			<div>
-				<p class="eyebrow" id="room-label">Solo vault</p>
-				<h1>World Idle</h1>
-			</div>
 			<div class="stats">
 				<div><span>Coins</span><strong id="coin-count">0</strong></div>
 				<div><span>Lifetime</span><strong id="lifetime-count">0</strong></div>
 				<div><span>Streak</span><strong id="streak-count">0</strong></div>
 				<div><span>Prestige</span><strong id="prestige-count">0</strong></div>
+			</div>
+			<div class="brand">
+				<p class="eyebrow" id="room-label">Solo vault</p>
+				<h1>World Idle</h1>
 			</div>
 			<div class="top-actions">
 				<button type="button" class="theme-toggle" data-theme-toggle aria-label="Turn lights off" title="Turn lights off"></button>
@@ -116,7 +116,7 @@
 						<button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button>
 					</div>
 					<div class="krow">
-						<button type="button" data-key="enter" class="wide enter-key">Enter</button>
+						<button type="button" data-key="enter" class="wide">Enter</button>
 						<button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button>
 						<button type="button" data-key="back" class="wide">⌫</button>
 					</div>
@@ -134,8 +134,8 @@
 						<button type="button" id="prestige-btn">Rebind vault</button>
 					</div>
 					<div class="upgrade-tabs" role="tablist" aria-label="Upgrade groups">
-						<button type="button" class="upgrade-tab active" data-upgrade-tab="team">Team</button>
-						<button type="button" class="upgrade-tab" data-upgrade-tab="slot">Slot</button>
+						<button type="button" class="upgrade-tab active" data-upgrade-tab="slot">Slot</button>
+						<button type="button" class="upgrade-tab" data-upgrade-tab="team">Team</button>
 						<button type="button" class="upgrade-tab" data-upgrade-tab="personal">You</button>
 					</div>
 					<div id="shop" class="shop"></div>
@@ -178,6 +178,6 @@
 		<div id="skill-tip" class="skill-tip" hidden></div>
 		<div id="toast" class="toast" hidden></div>
 	</main>
-	<script type="module" src="./js/app.js?v=12"></script>
+	<script type="module" src="./js/app.js?v=14"></script>
 </body>
 </html>
