@@ -21,6 +21,8 @@ import {
 	favoriteWords,
 	prestigeCost,
 	sanitizeVault,
+	letterPay,
+	applyLetterPay,
 	scrapPay,
 	scribeIntervalMs,
 	shelfCount,
@@ -103,6 +105,8 @@ const state = {
 	pendingGuess: false,
 	pendingAt: 0,
 	saveChoice: null,
+	debugBuffer: "",
+	debugOpen: false,
 };
 
 function now() {
@@ -372,6 +376,7 @@ function applyGuess(slotIndex, word, player) {
 	}
 	recordGuessStats(state.vault, player, guess, marks);
 	if (!state.net || state.isHost) publishVault();
+	awardLetters(marks.filter((mark) => mark === "correct").length, player);
 	awardScrap(marks.filter((mark) => mark === "absent").length, player);
 	if (guess === slot.answer) {
 		finishSlot(slotIndex, true, player);
@@ -607,6 +612,19 @@ function publishProfile() {
 		max: maxGuesses(state.vault),
 		slot: state.slotIndex,
 	});
+}
+
+function awardLetters(correct, player = { id: localUserId(), name: state.name }) {
+	const pay = letterPay(state.vault, correct);
+	if (!pay) return;
+	if (!state.net || state.isHost) {
+		const result = applyLetterPay(state.vault, correct);
+		if (!result.pay) return;
+		state.vault = result.vault;
+		publishVault();
+		if (player.id === localUserId()) setToast(`+${result.pay} letter coins`);
+		return;
+	}
 }
 
 function awardScrap(absent, player = { id: localUserId(), name: state.name }) {
@@ -1114,6 +1132,22 @@ function showPlayerStats(userId) {
 		<p>Upgrades bought: <strong>${escapeHtml(buys)}</strong></p>
 	`;
 	$("stats-pop").hidden = false;
+	placeStats(userId);
+}
+
+function placeStats(userId) {
+	const icon = document.querySelector(`[data-user="${CSS.escape(userId)}"]`);
+	const pop = $("stats-pop");
+	if (!icon || !pop) return;
+	const rect = icon.getBoundingClientRect();
+	const width = pop.offsetWidth || 240;
+	const height = pop.offsetHeight || 180;
+	let left = rect.right + 8;
+	if (left + width > window.innerWidth - 8) left = Math.max(8, rect.left - width - 8);
+	let top = rect.top;
+	if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+	pop.style.left = `${Math.round(left)}px`;
+	pop.style.top = `${Math.round(top)}px`;
 }
 
 function occupantsFor(slotIndex) {
@@ -1141,8 +1175,12 @@ function renderSlots() {
 			button.dataset.slot = String(index);
 			if (index === state.slotIndex) button.classList.add("active");
 			const count = occupantsFor(index).length;
-			button.textContent = `Slot ${index + 1}${count ? ` · ${count}` : ""}`;
-			button.title = slot.status === "play" ? `${slot.length} letters` : "Waiting for the next word";
+			const number = document.createElement("strong");
+			number.textContent = String(index + 1);
+			const badge = document.createElement("span");
+			badge.textContent = count ? `${count} here` : "empty";
+			button.append(number, badge);
+			button.title = slot.status === "play" ? `Slot ${index + 1} · ${slot.length} letters` : `Slot ${index + 1} · waiting for the next word`;
 			root.appendChild(button);
 		});
 	}
@@ -1188,6 +1226,10 @@ function render() {
 	const sparkWait = Math.max(0, state.sparkAt - now());
 	$("spark-btn").disabled = !state.board || state.board.status !== "play" || sparkWait > 0;
 	$("spark-btn").textContent = sparkWait > 0 ? `Ink spark · ${Math.ceil(sparkWait / 1000)}s` : "Ink spark";
+	const waiting = Boolean(state.board && state.board.status !== "play");
+	$("next-word").hidden = !waiting;
+	$("next-word").textContent = nextWordDelayMs(state.vault) ? "Skip wait" : "Next word";
+	renderDebug();
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
 		? `Rebind vault (${prestigeCost() * (state.vault.prestige + 1)} lifetime)`
@@ -1383,6 +1425,23 @@ function renderRoster() {
 		button.append(avatar, name, meta);
 		root.appendChild(button);
 	}
+	const invite = document.createElement("button");
+	invite.type = "button";
+	invite.className = "roster-icon";
+	invite.id = "copy-invite-room";
+	invite.title = "Copy invite link";
+	invite.setAttribute("aria-label", "Copy invite link");
+	const inviteAvatar = document.createElement("span");
+	inviteAvatar.className = "avatar invite-avatar";
+	inviteAvatar.textContent = "+";
+	const inviteName = document.createElement("span");
+	inviteName.className = "roster-name";
+	inviteName.textContent = "Invite";
+	const inviteMeta = document.createElement("span");
+	inviteMeta.className = "roster-meta";
+	inviteMeta.textContent = "copy link";
+	invite.append(inviteAvatar, inviteName, inviteMeta);
+	root.appendChild(invite);
 }
 
 function pushChat(name, text) {
@@ -1450,6 +1509,11 @@ function selectSlot(index) {
 function onKey(event) {
 	if (state.mode !== "play") return;
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+	if (event.key === "Escape" && !$("stats-pop").hidden) {
+		event.preventDefault();
+		$("stats-pop").hidden = true;
+		return;
+	}
 	if (event.key === "Enter") {
 		event.preventDefault();
 		pressEnter();
@@ -1465,6 +1529,57 @@ function onKey(event) {
 		event.preventDefault();
 		typeLetter(letter);
 	}
+}
+
+function noteDebugDigit(event) {
+	const code = String(event.code || "");
+	if (!/^Numpad[0-9]$/.test(code)) {
+		if (!code.startsWith("Numpad")) state.debugBuffer = "";
+		return;
+	}
+	state.debugBuffer = `${state.debugBuffer || ""}${code.slice(6)}`.slice(-4);
+	if (state.debugBuffer === "6767") {
+		state.debugBuffer = "";
+		state.debugOpen = true;
+		setToast("Debug tools unlocked.");
+		renderDebug();
+	}
+}
+
+function renderDebug() {
+	const panel = $("debug-panel");
+	if (!panel) return;
+	panel.hidden = !state.debugOpen;
+	if (!state.debugOpen) return;
+	const slot = currentSlot();
+	$("debug-answer").textContent = slot?.answer ? slot.answer.toUpperCase() : "—";
+}
+
+function debugCoins() {
+	if (!state.debugOpen) return;
+	state.vault = { ...state.vault, coins: state.vault.coins + 250, lifetime: state.vault.lifetime + 250, rev: state.vault.rev + 1 };
+	publishVault();
+	setToast("Debug: +250 coins");
+	render();
+}
+
+function debugReveal() {
+	if (!state.debugOpen) return;
+	revealLetter(1);
+	renderDebug();
+}
+
+function debugSolve() {
+	if (!state.debugOpen) return;
+	const slot = currentSlot();
+	if (!slot || slot.status !== "play") return;
+	if (!state.net || state.isHost) applyGuess(state.slotIndex, slot.answer, { id: localUserId(), name: state.name });
+	else {
+		state.pendingGuess = true;
+		state.pendingAt = now();
+		state.net.guessAction.send({ slot: state.slotIndex, word: slot.answer }, { target: electHostId(state.net, state.vault) });
+	}
+	renderDebug();
 }
 
 function bind() {
@@ -1514,9 +1629,12 @@ function bind() {
 	$("crow-btn").addEventListener("click", askCrow);
 	$("use-hint").addEventListener("click", useHint);
 	$("spark-btn").addEventListener("click", useSpark);
+	$("next-word").addEventListener("click", pressEnter);
 	$("prestige-btn").addEventListener("click", prestige);
 	$("copy-invite").addEventListener("click", copyInvite);
-	$("copy-invite-room").addEventListener("click", copyInvite);
+	$("roster-list").addEventListener("click", (event) => {
+		if (event.target.closest("#copy-invite-room")) copyInvite();
+	});
 	$("keyboard").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-key]");
 		if (!button) return;
@@ -1532,9 +1650,30 @@ function bind() {
 	$("roster-list").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-user]");
 		if (!button) return;
+		if (!$("stats-pop").hidden && $("stats-pop").dataset.user === button.dataset.user) {
+			$("stats-pop").hidden = true;
+			return;
+		}
+		$("stats-pop").dataset.user = button.dataset.user;
 		showPlayerStats(button.dataset.user);
 	});
-	window.addEventListener("keydown", onKey);
+	document.addEventListener("click", (event) => {
+		if ($("stats-pop").hidden) return;
+		if (event.target.closest("#stats-pop") || event.target.closest("[data-user]")) return;
+		$("stats-pop").hidden = true;
+	});
+	window.addEventListener("keydown", (event) => {
+		noteDebugDigit(event);
+		onKey(event);
+	});
+	$("debug-coins").addEventListener("click", debugCoins);
+	$("debug-reveal").addEventListener("click", debugReveal);
+	$("debug-solve").addEventListener("click", debugSolve);
+	$("debug-skip").addEventListener("click", pressEnter);
+	$("debug-close").addEventListener("click", () => {
+		state.debugOpen = false;
+		renderDebug();
+	});
 	setInterval(() => {
 		tick();
 		if (state.mode === "play") render();

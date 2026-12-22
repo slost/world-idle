@@ -78,7 +78,6 @@
 			<aside class="roster card" aria-label="Room members">
 				<p class="roster-title">Room</p>
 				<div id="roster-list" class="roster-list"></div>
-				<button type="button" id="copy-invite-room" class="room-plus" title="Copy invite link" aria-label="Copy invite link">+</button>
 			</aside>
 			<section class="play card">
 				<div class="board-meta">
@@ -95,6 +94,7 @@
 						<p id="glass-line" class="meta"></p>
 						<p id="hint-line" class="meta"></p>
 						<div class="play-tools">
+							<button type="button" id="next-word" class="primary" hidden>Next word</button>
 							<button type="button" id="spark-btn" hidden>Ink spark</button>
 							<button type="button" id="crow-btn" hidden>Ask the crow</button>
 							<button type="button" id="use-hint" hidden>Use suggestion</button>
@@ -148,13 +148,26 @@
 			</aside>
 		</section>
 		<div id="guess-popups" class="guess-popups" aria-live="polite"></div>
-		<div id="stats-pop" class="save-modal" hidden>
-			<div class="card stats-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+		<div id="stats-pop" class="stats-flyout" hidden>
+			<div class="card stats-card" role="dialog" aria-labelledby="stats-title">
 				<div class="shop-head">
 					<h2 id="stats-title">Player stats</h2>
 					<button type="button" id="stats-close">Close</button>
 				</div>
 				<div id="stats-body" class="stats-body"></div>
+			</div>
+		</div>
+		<div id="debug-panel" class="card debug-panel" hidden>
+			<div class="shop-head">
+				<h2>Debug</h2>
+				<button type="button" id="debug-close">Close</button>
+			</div>
+			<p>Answer: <strong id="debug-answer">—</strong></p>
+			<div class="debug-actions">
+				<button type="button" id="debug-coins">+250 coins</button>
+				<button type="button" id="debug-reveal">Reveal letter</button>
+				<button type="button" id="debug-solve">Solve word</button>
+				<button type="button" id="debug-skip">Next word</button>
 			</div>
 		</div>
 		<div id="toast" class="toast" hidden></div>
