@@ -1,5 +1,4 @@
 import {
-	UPGRADES,
 	applyInternTick,
 	applyPrestige,
 	applyScrap,
@@ -9,15 +8,19 @@ import {
 	canPrestige,
 	upgradeById,
 	upgradeUnlocked,
+	upgradesForScope,
 	crowCooldownMs,
 	defaultVault,
 	describeUpgrade,
+	hourglassBonusMs,
+	hourglassCooldownMs,
 	internIntervalMs,
 	levelOf,
 	maxGuesses,
 	nextWordDelayMs,
 	recordBuyStats,
 	recordGuessStats,
+	recordUnknownGuess,
 	favoriteWords,
 	prestigeCost,
 	sanitizeVault,
@@ -27,9 +30,13 @@ import {
 	scribeIntervalMs,
 	shelfCount,
 	slotCount,
+	slotLength,
+	solveCooldownMs,
 	solvePay,
 	sparkCooldownMs,
+	typerIntervalMs,
 	upgradeCost,
+	wordDurationMs,
 } from "./economy.js";
 import {
 	electHostId,
@@ -88,7 +95,11 @@ const state = {
 	toast: "",
 	crowAt: 0,
 	sparkAt: 0,
+	solveAt: 0,
+	hourglassAt: 0,
 	internAt: 0,
+	sideTab: "upgrades",
+	upgradeTab: "team",
 	saveKey: soloKey(),
 	isHost: true,
 	guessSeq: 0,
@@ -188,7 +199,9 @@ function freshSlot(index, history = []) {
 	const slot = dealSlot(state.vault, index, Math.random, state.vault.recent);
 	slot.history = history;
 	slot.ink = slot.ink || Array(slot.length).fill("");
-	slot.scribeAt = now() + (scribeIntervalMs(state.vault) || 0);
+	slot.scribeAt = now() + (scribeIntervalMs(state.vault, index) || 0);
+	slot.typerAt = now() + (typerIntervalMs(state.vault, index) || 0);
+	if (!slot.endsAt) slot.endsAt = now() + wordDurationMs(state.vault);
 	return slot;
 }
 
@@ -213,7 +226,7 @@ function ensureSlots() {
 	const next = [];
 	for (let i = 0; i < count; i += 1) {
 		const existing = state.slots[i];
-		if (existing?.answer) {
+		if (existing?.answer && existing.length === slotLength(i)) {
 			next.push({ ...existing, index: i });
 		} else {
 			next.push(freshSlot(i, existing?.history || []));
@@ -382,7 +395,7 @@ function applyGuess(slotIndex, word, player) {
 		finishSlot(slotIndex, true, player);
 		return { ok: true };
 	}
-	if (slot.guesses.length >= maxGuesses(state.vault)) {
+	if (slot.guesses.length >= maxGuesses(state.vault, slotIndex)) {
 		finishSlot(slotIndex, false, player);
 		return { ok: true };
 	}
@@ -423,6 +436,9 @@ function submitGuess() {
 	}
 	const word = chars.join("");
 	if (!isAllowedGuess(word)) {
+		recordUnknownGuess(state.vault, { id: localUserId(), name: state.name });
+		if (!state.net || state.isHost) publishVault();
+		else state.net.skillAction.send({ kind: "unknown" }, { target: electHostId(state.net, state.vault) });
 		shake("That word is not in the dictionary.");
 		return;
 	}
@@ -452,7 +468,7 @@ function shake(text) {
 function finishSlot(index, won, player) {
 	const slot = state.slots[index];
 	slot.status = won ? "won" : "lost";
-	const delay = nextWordDelayMs(state.vault);
+	const delay = nextWordDelayMs(state.vault, index);
 	slot.nextAt = delay ? now() + delay : 0;
 	slot.ink = Array(slot.length).fill("");
 	const lucky = won && Math.random() < levelOf(state.vault, "lucky") * 0.08;
@@ -549,10 +565,64 @@ function useSpark() {
 	render();
 }
 
-function buy(id) {
-	if (!canBuy(state.vault, id)) return;
+function useSolve() {
+	const slot = currentSlot();
+	if (!levelOf(state.vault, "solve") || !slot || slot.status !== "play") return;
+	if (now() < state.solveAt) {
+		setToast("True line is cooling down.");
+		return;
+	}
+	state.solveAt = now() + solveCooldownMs(state.vault);
+	const player = { id: localUserId(), name: state.name };
 	if (!state.net || state.isHost) {
-		const result = buyUpgrade(state.vault, id);
+		applyGuess(state.slotIndex, slot.answer, player);
+		return;
+	}
+	state.pendingGuess = true;
+	state.pendingAt = now();
+	state.net.guessAction.send({ slot: state.slotIndex, word: slot.answer }, { target: electHostId(state.net, state.vault) });
+}
+
+function extendSlotTime(index, bonus) {
+	const slot = state.slots[index];
+	if (!slot || slot.status !== "play" || !bonus) return;
+	slot.endsAt = Math.max(now(), Number(slot.endsAt || now())) + bonus;
+	publishSlots();
+	render();
+}
+
+function useHourglass() {
+	const slot = currentSlot();
+	if (!levelOf(state.vault, "hourglass") || !slot || slot.status !== "play") return;
+	if (now() < state.hourglassAt) {
+		setToast("Spare minute is cooling down.");
+		return;
+	}
+	state.hourglassAt = now() + hourglassCooldownMs(state.vault);
+	const bonus = hourglassBonusMs(state.vault);
+	if (!state.net || state.isHost) {
+		extendSlotTime(state.slotIndex, bonus);
+		state.message = `Added ${Math.round(bonus / 1000)}s.`;
+		render();
+		return;
+	}
+	state.net.skillAction.send({ kind: "hourglass", slot: state.slotIndex }, { target: electHostId(state.net, state.vault) });
+	state.message = "Time request sent.";
+	render();
+}
+
+function autoTypeSlot(index) {
+	const slot = state.slots[index];
+	if (!slot || slot.status !== "play") return;
+	const suggestion = suggestAnswer(slot.length, slot.guesses);
+	if (!suggestion?.word) return;
+	applyGuess(index, suggestion.word, autoPlayer());
+}
+
+function buy(id, slotIndex = state.slotIndex) {
+	if (!canBuy(state.vault, id, slotIndex)) return;
+	if (!state.net || state.isHost) {
+		const result = buyUpgrade(state.vault, id, slotIndex);
 		if (result.ok) {
 			state.vault = recordBuyStats(result.vault, { id: localUserId(), name: state.name }, id);
 			if (id === "slots" || id === "shelf") ensureSlots();
@@ -569,7 +639,7 @@ function buy(id) {
 		}
 		return;
 	}
-	state.net.buyAction.send({ id }, { target: electHostId(state.net, state.vault) });
+	state.net.buyAction.send({ id, slot: slotIndex }, { target: electHostId(state.net, state.vault) });
 }
 
 function upgradeByIdSafe(id) {
@@ -609,7 +679,7 @@ function publishProfile() {
 		guessSeq: state.guessSeq,
 		status: state.board.status,
 		streak: state.vault.streak,
-		max: maxGuesses(state.vault),
+		max: maxGuesses(state.vault, state.slotIndex),
 		slot: state.slotIndex,
 	});
 }
@@ -939,9 +1009,10 @@ async function startRoom() {
 			publishSlots();
 			render();
 		});
-		net.buyAction.onMessage(({ id }, { userId }) => {
+		net.buyAction.onMessage(({ id, slot }, { userId }) => {
 			if (!state.isHost) return;
-			const result = buyUpgrade(state.vault, id);
+			const slotIndex = Math.max(0, Math.floor(Number(slot || 0)));
+			const result = buyUpgrade(state.vault, id, slotIndex);
 			if (result.ok) {
 				const profile = net.profile.get(userId) || {};
 				state.vault = recordBuyStats(result.vault, { id: userId, name: profile.name || "Teammate" }, id);
@@ -949,6 +1020,18 @@ async function startRoom() {
 				publishVault();
 				publishSlots();
 				render();
+			}
+		});
+		net.skillAction.onMessage((payload, { userId }) => {
+			if (!state.isHost) return;
+			const profile = net.profile.get(userId) || {};
+			if (payload?.kind === "unknown") {
+				recordUnknownGuess(state.vault, { id: userId, name: profile.name || "Teammate" });
+				publishVault();
+				return;
+			}
+			if (payload?.kind === "hourglass" && levelOf(state.vault, "hourglass")) {
+				extendSlotTime(Number(payload?.slot || 0), hourglassBonusMs(state.vault));
 			}
 		});
 		net.prestigeAction.onMessage(() => {
@@ -1062,19 +1145,39 @@ function tick() {
 	syncBoardView();
 	const t = now();
 	if (state.isHost) {
-		const scribeMs = scribeIntervalMs(state.vault);
 		for (let i = 0; i < state.slots.length; i += 1) {
 			const slot = state.slots[i];
-			if (!slot || slot.status !== "play" || !scribeMs) continue;
-			if (!slot.scribeAt) slot.scribeAt = t + scribeMs;
-			if (t >= slot.scribeAt) {
-				revealOnSlot(i, 1);
-				const current = state.slots[i];
-				if (current) current.scribeAt = t + scribeMs;
-				if (state.slotIndex === i && current?.status === "play") {
-					state.message = "The scribe inked a letter.";
-				}
+			if (!slot || slot.status !== "play") continue;
+			if (slot.endsAt && t >= slot.endsAt) {
+				redealSlot(i);
+				if (state.slotIndex === i) state.message = "Time ran out. A new word is on the desk.";
 				publishSlots();
+				continue;
+			}
+			const scribeMs = scribeIntervalMs(state.vault, i);
+			if (scribeMs) {
+				if (!slot.scribeAt) slot.scribeAt = t + scribeMs;
+				if (t >= slot.scribeAt) {
+					revealOnSlot(i, 1);
+					const current = state.slots[i];
+					if (current) current.scribeAt = t + scribeMs;
+					if (state.slotIndex === i && current?.status === "play") {
+						state.message = "The scribe inked a letter.";
+					}
+					publishSlots();
+				}
+			}
+			const typerMs = typerIntervalMs(state.vault, i);
+			if (typerMs) {
+				const current = state.slots[i];
+				if (!current || current.status !== "play") continue;
+				if (!current.typerAt) current.typerAt = t + typerMs;
+				if (t >= current.typerAt) {
+					autoTypeSlot(i);
+					const after = state.slots[i];
+					if (after) after.typerAt = t + typerMs;
+					publishSlots();
+				}
 			}
 		}
 		for (let i = 0; i < state.slots.length; i += 1) {
@@ -1102,7 +1205,7 @@ function renderLobbyHash() {
 }
 
 function nextWordMessage(slot) {
-	const waitHint = nextWordDelayMs(state.vault) ? "Press Enter to skip." : "Press Enter for the next word.";
+	const waitHint = nextWordDelayMs(state.vault, state.slotIndex) ? "Press Enter to skip." : "Press Enter for the next word.";
 	if (slot?.status === "won") return `Cracked. ${waitHint}`;
 	return `The word was ${String(slot?.answer || "").toUpperCase()}. ${waitHint}`;
 }
@@ -1128,6 +1231,7 @@ function showPlayerStats(userId) {
 	$("stats-body").innerHTML = `
 		<p>Letters right: <strong>${Number(stats.right || 0)}</strong></p>
 		<p>Letters wrong: <strong>${Number(stats.wrong || 0)}</strong></p>
+		<p>Words not in dictionary: <strong>${Number(stats.unknown || 0)}</strong></p>
 		<p>Favorite words: <strong>${escapeHtml(favorites)}</strong></p>
 		<p>Upgrades bought: <strong>${escapeHtml(buys)}</strong></p>
 	`;
@@ -1159,9 +1263,12 @@ function renderSlots() {
 	const players = $("slot-players");
 	if (!root || !players) return;
 	const entries = rosterEntries();
+	const canOpen = levelOf(state.vault, "slots") < 3;
 	const signature = [
 		state.slotIndex,
 		state.slots.length,
+		state.vault.coins,
+		levelOf(state.vault, "slots"),
 		...state.slots.map((slot) => `${slot.status}:${slot.length}:${slot.guesses.length}`),
 		...entries.map((person) => `${person.id}:${person.slot || 0}:${person.name}`),
 	].join("|");
@@ -1174,20 +1281,43 @@ function renderSlots() {
 			button.className = "slot-btn";
 			button.dataset.slot = String(index);
 			if (index === state.slotIndex) button.classList.add("active");
-			const count = occupantsFor(index).length;
 			const number = document.createElement("strong");
 			number.textContent = String(index + 1);
 			const badge = document.createElement("span");
-			badge.textContent = count ? `${count} here` : "empty";
+			badge.textContent = `${slot.length} letters`;
 			button.append(number, badge);
 			button.title = slot.status === "play" ? `Slot ${index + 1} · ${slot.length} letters` : `Slot ${index + 1} · waiting for the next word`;
 			root.appendChild(button);
 		});
+		if (canOpen) {
+			const buy = document.createElement("button");
+			buy.type = "button";
+			buy.className = "slot-btn buy-slot";
+			buy.dataset.buySlot = "1";
+			buy.textContent = "+";
+			const cost = upgradeCost("slots", levelOf(state.vault, "slots"));
+			buy.title = `Open slot ${state.slots.length + 1} · ${slotLength(state.slots.length)} letters · ${cost} coins`;
+			buy.disabled = !canBuy(state.vault, "slots");
+			root.appendChild(buy);
+		}
 	}
-	const names = occupantsFor(state.slotIndex).map((person) => person.name || "Guest");
-	players.textContent = names.length
-		? `On this slot: ${names.join(", ")}`
-		: "No one is on this slot.";
+	players.replaceChildren();
+	const here = occupantsFor(state.slotIndex);
+	if (!here.length) {
+		const empty = document.createElement("span");
+		empty.className = "roster-meta";
+		empty.textContent = "Empty";
+		players.appendChild(empty);
+		return;
+	}
+	for (const person of here) {
+		const avatar = document.createElement("span");
+		avatar.className = "avatar";
+		avatar.style.setProperty("--hue", String(avatarHue(person.id)));
+		avatar.textContent = initials(person.name);
+		avatar.title = person.name || "Guest";
+		players.appendChild(avatar);
+	}
 }
 
 function render() {
@@ -1205,8 +1335,8 @@ function render() {
 	renderKeyboard();
 	renderShop();
 	renderRoster();
-	renderLog();
 	renderChat();
+	renderSideTabs();
 	$("message").textContent = state.message;
 	$("hint-line").textContent = state.hint ? `Crow: ${state.hint}` : "";
 	const glass = levelOf(state.vault, "glass") && state.board
@@ -1226,9 +1356,32 @@ function render() {
 	const sparkWait = Math.max(0, state.sparkAt - now());
 	$("spark-btn").disabled = !state.board || state.board.status !== "play" || sparkWait > 0;
 	$("spark-btn").textContent = sparkWait > 0 ? `Ink spark · ${Math.ceil(sparkWait / 1000)}s` : "Ink spark";
-	const waiting = Boolean(state.board && state.board.status !== "play");
-	$("next-word").hidden = !waiting;
-	$("next-word").textContent = nextWordDelayMs(state.vault) ? "Skip wait" : "Next word";
+	$("spark-btn").title = sparkWait > 0
+		? `Ink spark fills one correct letter. Ready in ${Math.ceil(sparkWait / 1000)}s.`
+		: "Ink spark fills one correct letter.";
+	const crowWait = Math.max(0, state.crowAt - now());
+	$("crow-btn").title = crowWait > 0
+		? `Ask the crow for a fitting word. Ready in ${Math.ceil(crowWait / 1000)}s.`
+		: "Ask the crow for a fitting word.";
+	$("crow-btn").textContent = crowWait > 0 ? `Ask the crow · ${Math.ceil(crowWait / 1000)}s` : "Ask the crow";
+	$("undo-btn").title = "Undo the last guess on this board.";
+	$("use-hint").title = "Type the crow suggestion into the current row.";
+	const solveLevel = levelOf(state.vault, "solve");
+	$("solve-btn").hidden = solveLevel <= 0;
+	const solveWait = Math.max(0, state.solveAt - now());
+	$("solve-btn").disabled = !state.board || state.board.status !== "play" || solveWait > 0;
+	$("solve-btn").textContent = solveWait > 0 ? `True line · ${Math.ceil(solveWait / 1000)}s` : "True line";
+	$("solve-btn").title = solveWait > 0
+		? `Submit the correct word. Ready in ${Math.ceil(solveWait / 1000)}s.`
+		: "Submit the correct word on this slot.";
+	const glassLevel = levelOf(state.vault, "hourglass");
+	$("hourglass-btn").hidden = glassLevel <= 0;
+	const hourWait = Math.max(0, state.hourglassAt - now());
+	$("hourglass-btn").disabled = !state.board || state.board.status !== "play" || hourWait > 0;
+	$("hourglass-btn").textContent = hourWait > 0 ? `Spare minute · ${Math.ceil(hourWait / 1000)}s` : "Spare minute";
+	$("hourglass-btn").title = hourWait > 0
+		? `Add time to this slot. Ready in ${Math.ceil(hourWait / 1000)}s.`
+		: `Add ${Math.round(hourglassBonusMs(state.vault) / 1000)}s to this slot.`;
 	renderDebug();
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
@@ -1240,7 +1393,7 @@ function renderBoard() {
 	const board = state.board;
 	const root = $("board");
 	const scroller = $("board-scroll");
-	const rows = maxGuesses(state.vault);
+	const rows = maxGuesses(state.vault, state.slotIndex);
 	const live = fillCurrentFromLocked();
 	const signature = [
 		state.slotIndex,
@@ -1271,14 +1424,22 @@ function renderBoard() {
 		}
 	}
 	scroller.classList.toggle("faded", scroller.scrollTop > 4);
-	$("word-meta").textContent = `${board.length} letters${board.golden ? " · golden" : ""} · ${board.guesses.length}/${rows}`;
+	const left = board.status === "play" ? Math.max(0, Math.ceil((Number(board.endsAt || 0) - now()) / 1000)) : 0;
+	$("word-meta").textContent = `${board.length} letters${board.golden ? " · golden" : ""} · ${board.guesses.length}/${rows} · ${left}s`;
+	const winPay = solvePay(state.vault, {
+		length: board.length,
+		guessesUsed: board.guesses.length + 1,
+		won: true,
+		golden: board.golden,
+	});
+	$("pay-meta").textContent = `Win ${winPay} · ${letterPay(state.vault, 1)} per correct letter`;
 }
 
 function renderGuessBlock(board, current) {
 	const block = document.createElement("div");
 	block.className = current ? "board-block" : "board-block past";
 	block.style.setProperty("--cols", String(board.length));
-	const rows = current ? maxGuesses(state.vault) : board.guesses.length;
+	const rows = current ? maxGuesses(state.vault, state.slotIndex) : board.guesses.length;
 	const live = board.live || [];
 	for (let r = 0; r < rows; r += 1) {
 		const row = document.createElement("div");
@@ -1295,6 +1456,7 @@ function renderGuessBlock(board, current) {
 				const letter = live[c] || "";
 				cell.textContent = letter.toUpperCase();
 				if (board.locked[c]) cell.classList.add("locked");
+				else if (board.ink?.[c]) cell.classList.add("ink");
 				else if (letter) cell.classList.add("filled");
 			}
 			row.appendChild(cell);
@@ -1320,19 +1482,27 @@ function renderKeyboard() {
 
 function renderShop() {
 	const root = $("shop");
+	const specs = upgradesForScope(state.upgradeTab);
 	const signature = [
 		state.vault.coins,
 		state.vault.lifetime,
 		state.vault.prestige,
-		...UPGRADES.map((spec) => `${levelOf(state.vault, spec.id)}:${upgradeUnlocked(state.vault, spec.id) ? 1 : 0}`),
+		state.upgradeTab,
+		state.slotIndex,
+		...specs.map((spec) => {
+			const level = spec.scope === "slot" ? Number(state.vault.slotUpgrades?.[state.slotIndex]?.[spec.id] || 0) : levelOf(state.vault, spec.id);
+			return `${spec.id}:${level}:${upgradeUnlocked(state.vault, spec.id, state.slotIndex) ? 1 : 0}`;
+		}),
 	].join("|");
 	if (signature === state.shopSig && root.childElementCount) return;
 	state.shopSig = signature;
 	const scroll = root.scrollTop;
 	root.innerHTML = "";
-	for (const spec of UPGRADES) {
-		if (!upgradeUnlocked(state.vault, spec.id)) continue;
-		const level = levelOf(state.vault, spec.id);
+	for (const spec of specs) {
+		if (!upgradeUnlocked(state.vault, spec.id, state.slotIndex)) continue;
+		const level = spec.scope === "slot"
+			? Number(state.vault.slotUpgrades?.[state.slotIndex]?.[spec.id] || 0)
+			: levelOf(state.vault, spec.id);
 		const maxed = level >= spec.max;
 		const cost = upgradeCost(spec.id, level);
 		const card = document.createElement("article");
@@ -1343,14 +1513,36 @@ function renderShop() {
 				<span>Lv ${level}/${spec.max}</span>
 			</header>
 			<p>${spec.desc}</p>
-			<p class="effect">${describeUpgrade(state.vault, spec.id)}</p>
+			<p class="effect">${describeUpgrade(state.vault, spec.id, state.slotIndex)}</p>
 			<button type="button" data-buy="${spec.id}" ${maxed || state.vault.coins < cost ? "disabled" : ""}>
 				${maxed ? "Maxed" : `Buy · ${cost}`}
 			</button>
 		`;
 		root.appendChild(card);
 	}
+	if (!root.childElementCount) {
+		const empty = document.createElement("p");
+		empty.className = "meta";
+		empty.textContent = state.upgradeTab === "personal"
+			? "Personal skills appear here as the vault grows."
+			: "No upgrades in this tab yet.";
+		root.appendChild(empty);
+	}
 	root.scrollTop = scroll;
+}
+
+function renderSideTabs() {
+	for (const button of document.querySelectorAll("[data-side-tab]")) {
+		const active = button.dataset.sideTab === state.sideTab;
+		button.classList.toggle("active", active);
+		button.setAttribute("aria-selected", active ? "true" : "false");
+	}
+	for (const panel of document.querySelectorAll("[data-side-panel]")) {
+		panel.hidden = panel.dataset.sidePanel !== state.sideTab;
+	}
+	for (const button of document.querySelectorAll("[data-upgrade-tab]")) {
+		button.classList.toggle("active", button.dataset.upgradeTab === state.upgradeTab);
+	}
 }
 
 function rosterEntries() {
@@ -1382,7 +1574,7 @@ function rosterEntries() {
 			word: state.lastGuess?.word || "",
 			status: state.board?.status || "play",
 			row: state.board?.guesses.length || 0,
-			max: maxGuesses(state.vault),
+			max: maxGuesses(state.vault, state.slotIndex),
 			streak: state.vault.streak,
 			slot: state.slotIndex,
 			solves: personalSolves("solo", state.name),
@@ -1447,7 +1639,7 @@ function renderRoster() {
 function pushChat(name, text) {
 	const clean = cleanChat(text);
 	if (!clean) return;
-	state.chat.push({ name: cleanName(name), text: clean });
+	state.chat.push({ name: cleanName(name), text: clean, at: Date.now() });
 	state.chat = state.chat.slice(-40);
 	state.chatSig = "";
 	renderChat();
@@ -1456,13 +1648,23 @@ function pushChat(name, text) {
 function renderChat() {
 	const root = $("chat-log");
 	if (!root) return;
-	const signature = state.chat.map((entry) => `${entry.name}:${entry.text}`).join("|");
-	if (signature === state.chatSig && root.childElementCount === state.chat.length) return;
+	const logs = (state.vault.log || []).map((entry) => ({
+		at: Number(entry.at || 0),
+		name: "Vault",
+		text: entry.text,
+		log: true,
+	}));
+	const lines = [...logs, ...state.chat.map((entry) => ({ ...entry, at: Number(entry.at || 0), log: false }))]
+		.sort((a, b) => a.at - b.at)
+		.slice(-40);
+	const signature = lines.map((entry) => `${entry.at}:${entry.name}:${entry.text}`).join("|");
+	if (signature === state.chatSig && root.childElementCount === lines.length) return;
 	state.chatSig = signature;
 	root.replaceChildren();
-	for (const entry of state.chat) {
+	for (const entry of lines) {
 		const line = document.createElement("p");
-		line.textContent = `${entry.name}: ${entry.text}`;
+		line.className = entry.log ? "chat-line log-line" : "chat-line";
+		line.textContent = entry.log ? entry.text : `${entry.name}: ${entry.text}`;
 		root.appendChild(line);
 	}
 	root.scrollTop = root.scrollHeight;
@@ -1473,16 +1675,11 @@ function applyTheme(theme) {
 	document.documentElement.dataset.theme = next;
 	saveTheme(next);
 	for (const button of document.querySelectorAll("[data-theme-toggle]")) {
-		button.textContent = next === "dark" ? "Light mode" : "Dark mode";
+		const lightsOn = next !== "dark";
+		button.textContent = lightsOn ? "☀" : "☾";
+		button.setAttribute("aria-label", lightsOn ? "Turn lights off" : "Turn lights on");
+		button.title = lightsOn ? "Turn lights off" : "Turn lights on";
 	}
-}
-
-function renderLog() {
-	const root = $("log");
-	root.innerHTML = (state.vault.log || [])
-		.slice(0, 8)
-		.map((entry) => `<li>${escapeHtml(entry.text)}</li>`)
-		.join("");
 }
 
 function escapeHtml(value) {
@@ -1546,6 +1743,24 @@ function noteDebugDigit(event) {
 	}
 }
 
+function showSkillTip(button) {
+	const tip = $("skill-tip");
+	if (!tip || button.hidden || !button.title) return;
+	tip.textContent = button.title;
+	tip.hidden = false;
+	const rect = button.getBoundingClientRect();
+	const width = tip.offsetWidth || 180;
+	let left = rect.left;
+	if (left + width > window.innerWidth - 8) left = Math.max(8, window.innerWidth - width - 8);
+	tip.style.left = `${Math.round(left)}px`;
+	tip.style.top = `${Math.round(Math.max(8, rect.top - tip.offsetHeight - 8))}px`;
+}
+
+function hideSkillTip() {
+	const tip = $("skill-tip");
+	if (tip) tip.hidden = true;
+}
+
 function renderDebug() {
 	const panel = $("debug-panel");
 	if (!panel) return;
@@ -1601,8 +1816,25 @@ function bind() {
 		$("board-scroll").classList.toggle("faded", $("board-scroll").scrollTop > 4);
 	});
 	$("slot-bar").addEventListener("click", (event) => {
+		if (event.target.closest("[data-buy-slot]")) {
+			buy("slots");
+			return;
+		}
 		const button = event.target.closest("[data-slot]");
 		if (button) selectSlot(Number(button.dataset.slot));
+	});
+	document.querySelector(".side-tabs").addEventListener("click", (event) => {
+		const button = event.target.closest("[data-side-tab]");
+		if (!button) return;
+		state.sideTab = button.dataset.sideTab;
+		render();
+	});
+	document.querySelector(".upgrade-tabs").addEventListener("click", (event) => {
+		const button = event.target.closest("[data-upgrade-tab]");
+		if (!button) return;
+		state.upgradeTab = button.dataset.upgradeTab;
+		state.shopSig = "";
+		render();
 	});
 	window.addEventListener("resize", () => {
 		if (state.mode !== "play") return;
@@ -1617,11 +1849,8 @@ function bind() {
 	$("continue-save").addEventListener("click", () => finishSaveChoice("continue"));
 	$("fresh-save").addEventListener("click", () => finishSaveChoice("fresh"));
 	$("undo-btn").addEventListener("click", undoGuess);
-	$("fold-table").addEventListener("click", () => {
-		const folded = document.querySelector(".side").classList.toggle("table-folded");
-		$("fold-table").textContent = folded ? "Show" : "Hide";
-		$("fold-table").setAttribute("aria-expanded", folded ? "false" : "true");
-	});
+	$("solve-btn").addEventListener("click", useSolve);
+	$("hourglass-btn").addEventListener("click", useHourglass);
 	$("stats-close").addEventListener("click", () => { $("stats-pop").hidden = true; });
 	$("stats-pop").addEventListener("click", (event) => {
 		if (event.target === $("stats-pop")) $("stats-pop").hidden = true;
@@ -1629,9 +1858,14 @@ function bind() {
 	$("crow-btn").addEventListener("click", askCrow);
 	$("use-hint").addEventListener("click", useHint);
 	$("spark-btn").addEventListener("click", useSpark);
-	$("next-word").addEventListener("click", pressEnter);
+	for (const id of ["spark-btn", "crow-btn", "use-hint", "undo-btn", "solve-btn", "hourglass-btn"]) {
+		const button = $(id);
+		button.addEventListener("mouseenter", () => showSkillTip(button));
+		button.addEventListener("mouseleave", hideSkillTip);
+		button.addEventListener("focus", () => showSkillTip(button));
+		button.addEventListener("blur", hideSkillTip);
+	}
 	$("prestige-btn").addEventListener("click", prestige);
-	$("copy-invite").addEventListener("click", copyInvite);
 	$("roster-list").addEventListener("click", (event) => {
 		if (event.target.closest("#copy-invite-room")) copyInvite();
 	});

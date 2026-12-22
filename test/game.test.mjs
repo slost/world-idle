@@ -1,23 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scoreGuess, isAllowedGuess, filterAnswers } from "../js/wordle.js";
+import { scoreGuess, isAllowedGuess, filterAnswers, isAbbreviation, pickAnswer } from "../js/wordle.js";
 import {
 	applySolve,
 	buyUpgrade,
 	defaultVault,
-	rollLength,
 	solvePay,
 	upgradeCost,
 	upgradeUnlocked,
 	nextWordDelayMs,
 	recordGuessStats,
+	recordUnknownGuess,
 	favoriteWords,
 	letterPay,
 	applyLetterPay,
 	scrapPay,
 	shelfCount,
 	slotCount,
+	slotLength,
 	sparkCooldownMs,
+	maxGuesses,
+	wordDurationMs,
 } from "../js/economy.js";
 import { latinLetterFromKey } from "../js/thai.js";
 import { rememberSlot, sanitizeSlots, slotAutoComplete, slotCount as slotsFromHelper } from "../js/slots.js";
@@ -54,33 +57,33 @@ test("payday and longer words increase solve pay", () => {
 	assert.ok(solvePay(vault, { length: 3, guessesUsed: 3, won: true }) > shortPay);
 });
 
-test("buying an upgrade spends coins and raises the level", () => {
+test("buying a slot upgrade spends coins and raises that slot", () => {
 	const vault = defaultVault();
 	vault.coins = 1000;
-	vault.upgrades.lexicon = 5;
+	vault.lifetime = 40;
 	const cost = upgradeCost("scribe", 0);
-	assert.equal(upgradeUnlocked(vault, "scribe"), true);
-	const result = buyUpgrade(vault, "scribe");
+	assert.equal(upgradeUnlocked(vault, "scribe", 0), true);
+	const result = buyUpgrade(vault, "scribe", 0);
 	assert.equal(result.ok, true);
-	assert.equal(result.vault.upgrades.scribe, 1);
+	assert.equal(result.vault.slotUpgrades[0].scribe, 1);
+	assert.equal(result.vault.slotUpgrades[1].scribe, 0);
 	assert.equal(result.vault.coins, 1000 - cost);
 });
 
-test("the shop starts with a few upgrades and lexicon prices jump", () => {
+test("the shop starts with a few upgrades and slot prices jump", () => {
 	const vault = defaultVault();
-	assert.equal(upgradeUnlocked(vault, "lexicon"), true);
 	assert.equal(upgradeUnlocked(vault, "slots"), true);
+	assert.equal(upgradeUnlocked(vault, "clock"), true);
 	assert.equal(upgradeUnlocked(vault, "latch"), false);
-	assert.equal(upgradeUnlocked(vault, "scribe"), false);
 	assert.equal(upgradeUnlocked(vault, "scrap"), false);
-	vault.upgrades.lexicon = 1;
+	vault.upgrades.slots = 1;
 	assert.equal(upgradeUnlocked(vault, "payday"), true);
 	assert.equal(upgradeUnlocked(vault, "latch"), false);
-	vault.upgrades.slots = 1;
+	vault.upgrades.clock = 1;
 	assert.equal(upgradeUnlocked(vault, "latch"), true);
-	const first = upgradeCost("lexicon", 0);
-	const second = upgradeCost("lexicon", 1);
-	const third = upgradeCost("lexicon", 2);
+	const first = upgradeCost("slots", 0);
+	const second = upgradeCost("slots", 1);
+	const third = upgradeCost("slots", 2);
 	assert.ok(second > first * 2);
 	assert.ok(third > second * 2);
 });
@@ -107,12 +110,13 @@ test("scrap pay stays small and grows with the upgrade", () => {
 
 test("next words wait for Enter until Quick Bind is bought, then speed up", () => {
 	const vault = defaultVault();
-	assert.equal(nextWordDelayMs(vault), 0);
-	vault.upgrades.quick = 1;
-	assert.equal(nextWordDelayMs(vault), 4000);
-	vault.upgrades.quick = 5;
-	assert.equal(nextWordDelayMs(vault), 2000);
-	assert.ok(upgradeCost("lexicon", 3) < 400);
+	assert.equal(nextWordDelayMs(vault, 0), 0);
+	vault.slotUpgrades[0].quick = 1;
+	assert.equal(nextWordDelayMs(vault, 0), 4000);
+	vault.slotUpgrades[0].quick = 5;
+	assert.equal(nextWordDelayMs(vault, 0), 2000);
+	assert.equal(nextWordDelayMs(vault, 1), 0);
+	assert.ok(upgradeCost("slots", 2) < 400);
 	assert.equal(shelfCount(vault), 1);
 	vault.upgrades.shelf = 2;
 	assert.equal(shelfCount(vault), 3);
@@ -136,11 +140,35 @@ test("a solve report adds coins and a miss resets the streak", () => {
 	assert.equal(vault.credits.mina.solves, 1);
 });
 
-test("lexicon level 0 always deals 3-letter words", () => {
+test("each slot deals its own letter count and starts with three lines", () => {
 	const vault = defaultVault();
-	for (let i = 0; i < 20; i += 1) {
-		assert.equal(rollLength(vault, () => i / 20), 3);
+	assert.equal(slotLength(0), 3);
+	assert.equal(slotLength(1), 4);
+	assert.equal(slotLength(2), 5);
+	assert.equal(slotLength(3), 6);
+	assert.equal(maxGuesses(vault, 0), 3);
+	assert.equal(wordDurationMs(vault), 60000);
+	vault.upgrades.clock = 2;
+	assert.equal(wordDurationMs(vault), 80000);
+	vault.slotUpgrades[0].rows = 2;
+	assert.equal(maxGuesses(vault, 0), 5);
+});
+
+test("abbreviations are valid answers but are dealt less often", () => {
+	assert.equal(isAbbreviation("gps"), true);
+	assert.equal(isAbbreviation("cat"), false);
+	let abbreviations = 0;
+	for (let i = 0; i < 400; i += 1) {
+		if (isAbbreviation(pickAnswer(3, () => i / 400))) abbreviations += 1;
 	}
+	assert.ok(abbreviations < 40);
+});
+
+test("guesses outside the dictionary are counted", () => {
+	const vault = defaultVault();
+	recordUnknownGuess(vault, { id: "mina", name: "Mina" });
+	recordUnknownGuess(vault, { id: "mina", name: "Mina" });
+	assert.equal(vault.stats.mina.unknown, 2);
 });
 
 test("roster helpers keep guess popups to plain words and new sequences", () => {
@@ -165,7 +193,9 @@ test("shared slots start at one and grow with the upgrade", () => {
 	const slots = sanitizeSlots([], vault);
 	assert.equal(slots.length, 3);
 	assert.equal(slots[0].status, "play");
-	assert.ok(slots[1].answer.length >= 3);
+	assert.equal(slots[0].answer.length, 3);
+	assert.equal(slots[1].answer.length, 4);
+	assert.equal(slots[2].answer.length, 5);
 });
 
 test("a finished slot keeps shelf history and drops it when the shelf is one", () => {

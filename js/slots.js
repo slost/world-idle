@@ -1,4 +1,4 @@
-import { goldenChance, levelOf, maxGuesses, rollLength, shelfCount } from "./economy.js";
+import { goldenChance, levelOf, maxGuesses, shelfCount, slotLength, wordDurationMs } from "./economy.js";
 import { pickAnswer } from "./wordle.js";
 
 export function slotCount(vault) {
@@ -10,7 +10,7 @@ function emptyLocked(length) {
 }
 
 export function dealSlot(vault, index, rng = Math.random, recent = []) {
-	const length = rollLength(vault, rng);
+	const length = slotLength(index);
 	const answer = pickAnswer(length, rng, recent);
 	const golden = rng() < goldenChance(vault);
 	const locked = emptyLocked(length);
@@ -21,6 +21,7 @@ export function dealSlot(vault, index, rng = Math.random, recent = []) {
 		const pick = spots.splice(Math.floor(rng() * spots.length), 1)[0];
 		ink[pick] = answer[pick];
 	}
+	const startedAt = Date.now();
 	return {
 		index,
 		length,
@@ -30,10 +31,12 @@ export function dealSlot(vault, index, rng = Math.random, recent = []) {
 		locked,
 		ink,
 		status: "play",
-		startedAt: Date.now(),
+		startedAt,
+		endsAt: startedAt + wordDurationMs(vault),
 		nextAt: 0,
 		undoLeft: levelOf(vault, "undo"),
 		scribeAt: 0,
+		typerAt: 0,
 		history: [],
 	};
 }
@@ -46,9 +49,9 @@ export function sanitizeGuess(raw, length) {
 }
 
 export function sanitizeSlot(raw, index, vault) {
-	const length = Math.max(3, Math.min(6, Math.floor(Number(raw?.length || 3))));
+	const length = slotLength(index);
 	const answer = String(raw?.answer || "").toLowerCase().replace(/[^a-z]/g, "").slice(0, length);
-	const guesses = Array.isArray(raw?.guesses) ? raw.guesses.map((guess) => sanitizeGuess(guess, length)).filter(Boolean).slice(0, maxGuesses(vault)) : [];
+	const guesses = Array.isArray(raw?.guesses) ? raw.guesses.map((guess) => sanitizeGuess(guess, length)).filter(Boolean).slice(0, maxGuesses(vault, index)) : [];
 	const locked = emptyLocked(length);
 	const ink = emptyLocked(length);
 	if (Array.isArray(raw?.locked)) {
@@ -65,25 +68,30 @@ export function sanitizeSlot(raw, index, vault) {
 	}
 	const history = Array.isArray(raw?.history)
 		? raw.history.slice(-(Math.max(0, shelfCount(vault) - 1))).map((entry) => ({
-			length: Math.max(3, Math.min(6, Math.floor(Number(entry?.length || length)))),
+			length: slotLength(index),
 			golden: Boolean(entry?.golden),
 			status: entry?.status === "lost" ? "lost" : "won",
-			guesses: Array.isArray(entry?.guesses) ? entry.guesses.map((guess) => sanitizeGuess(guess, entry.length || length)).filter(Boolean) : [],
+			guesses: Array.isArray(entry?.guesses) ? entry.guesses.map((guess) => sanitizeGuess(guess, slotLength(index))).filter(Boolean) : [],
 		}))
 		: [];
+	const startedAt = Number(raw?.startedAt || Date.now());
+	const endsAt = Number(raw?.endsAt || 0) || startedAt + wordDurationMs(vault);
+	const usable = answer.length === length;
 	return {
 		index,
 		length,
-		answer: answer.length === length ? answer : "",
+		answer: usable ? answer : "",
 		golden: Boolean(raw?.golden),
-		guesses,
-		locked,
-		ink,
-		status: raw?.status === "won" || raw?.status === "lost" ? raw.status : "play",
-		startedAt: Number(raw?.startedAt || Date.now()),
+		guesses: usable ? guesses : [],
+		locked: usable ? locked : emptyLocked(length),
+		ink: usable ? ink : emptyLocked(length),
+		status: usable && (raw?.status === "won" || raw?.status === "lost") ? raw.status : "play",
+		startedAt,
+		endsAt,
 		nextAt: Number(raw?.nextAt || 0),
 		undoLeft: Math.max(0, Math.floor(Number(raw?.undoLeft || 0))),
 		scribeAt: Number(raw?.scribeAt || 0),
+		typerAt: Number(raw?.typerAt || 0),
 		history,
 	};
 }

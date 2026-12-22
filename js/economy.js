@@ -1,23 +1,72 @@
 export const LENGTH_PAY = { 3: 10, 4: 22, 5: 48, 6: 110 };
 
-export const UPGRADES = [
+export const SLOT_LENGTHS = [3, 4, 5, 6];
+export const BASE_WORD_MS = 60000;
+export const BASE_GUESSES = 3;
+
+export const SLOT_UPGRADES = [
 	{
-		id: "lexicon",
-		name: "Longer Lexicon",
-		desc: "Randomly deal longer words. Longer words pay more.",
-		max: 6,
-		base: 25,
-		growth: 2.25,
+		id: "rows",
+		name: "Extra Line",
+		desc: "This slot starts with 3 lines. Each level adds one more guess.",
+		max: 4,
+		base: 36,
+		growth: 1.85,
 		unlock: { lifetime: 0 },
+		scope: "slot",
 	},
 	{
+		id: "scribe",
+		name: "Auto Scribe",
+		desc: "Every few seconds, a correct letter is filled onto this slot.",
+		max: 8,
+		base: 25,
+		growth: 1.55,
+		unlock: { lifetime: 20 },
+		scope: "slot",
+	},
+	{
+		id: "quick",
+		name: "Quick Bind",
+		desc: "Automatically deal the next word on this slot. Each level is faster.",
+		max: 5,
+		base: 22,
+		growth: 1.45,
+		unlock: { lifetime: 0 },
+		scope: "slot",
+	},
+	{
+		id: "typer",
+		name: "Auto Quill",
+		desc: "Submits a fitting word on its own. The guess never appears in the typing row.",
+		max: 6,
+		base: 48,
+		growth: 1.6,
+		unlock: { lifetime: 40 },
+		scope: "slot",
+	},
+];
+
+export const UPGRADES = [
+	{
 		id: "slots",
-		name: "Word Slots",
-		desc: "Open another shared word so the team can split the work.",
-		max: 4,
+		name: "Letter Slots",
+		desc: "Open the next slot. Slot 1 is 3 letters, then 4, 5, and 6.",
+		max: 3,
 		base: 28,
 		growth: 2.15,
 		unlock: { lifetime: 0 },
+		scope: "team",
+	},
+	{
+		id: "clock",
+		name: "Longer Hour",
+		desc: "Each word lasts longer before the slot deals a new one.",
+		max: 6,
+		base: 24,
+		growth: 1.5,
+		unlock: { lifetime: 0 },
+		scope: "team",
 	},
 	{
 		id: "payday",
@@ -27,6 +76,7 @@ export const UPGRADES = [
 		base: 15,
 		growth: 1.42,
 		unlock: { lifetime: 0 },
+		scope: "team",
 	},
 	{
 		id: "latch",
@@ -36,6 +86,7 @@ export const UPGRADES = [
 		base: 20,
 		growth: 1,
 		unlock: { lifetime: 0 },
+		scope: "team",
 	},
 	{
 		id: "spark",
@@ -45,24 +96,7 @@ export const UPGRADES = [
 		base: 30,
 		growth: 1.55,
 		unlock: { lifetime: 0 },
-	},
-	{
-		id: "quick",
-		name: "Quick Bind",
-		desc: "Automatically deal the next word. Each level makes that change faster.",
-		max: 5,
-		base: 22,
-		growth: 1.45,
-		unlock: { lifetime: 0 },
-	},
-	{
-		id: "scribe",
-		name: "Auto Scribe",
-		desc: "Every few seconds, a correct letter is filled onto your board.",
-		max: 8,
-		base: 25,
-		growth: 1.55,
-		unlock: { lifetime: 40 },
+		scope: "personal",
 	},
 	{
 		id: "crow",
@@ -72,6 +106,27 @@ export const UPGRADES = [
 		base: 40,
 		growth: 1.58,
 		unlock: { lifetime: 90 },
+		scope: "personal",
+	},
+	{
+		id: "solve",
+		name: "True Line",
+		desc: "Submit the correct word on the slot you are playing.",
+		max: 4,
+		base: 80,
+		growth: 1.7,
+		unlock: { lifetime: 60 },
+		scope: "personal",
+	},
+	{
+		id: "hourglass",
+		name: "Spare Minute",
+		desc: "Add time to the slot you are playing.",
+		max: 4,
+		base: 34,
+		growth: 1.55,
+		unlock: { lifetime: 20 },
+		scope: "personal",
 	},
 	{
 		id: "freeink",
@@ -81,15 +136,7 @@ export const UPGRADES = [
 		base: 55,
 		growth: 2.15,
 		unlock: { lifetime: 40 },
-	},
-	{
-		id: "rows",
-		name: "Extra Row",
-		desc: "One more guess on every board.",
-		max: 3,
-		base: 80,
-		growth: 2.35,
-		unlock: { lifetime: 140 },
+		scope: "team",
 	},
 	{
 		id: "streak",
@@ -99,6 +146,7 @@ export const UPGRADES = [
 		base: 35,
 		growth: 1.5,
 		unlock: { lifetime: 140 },
+		scope: "team",
 	},
 	{
 		id: "echo",
@@ -108,6 +156,7 @@ export const UPGRADES = [
 		base: 60,
 		growth: 1.9,
 		unlock: { lifetime: 220 },
+		scope: "team",
 	},
 	{
 		id: "vowels",
@@ -117,6 +166,7 @@ export const UPGRADES = [
 		base: 45,
 		growth: 1,
 		unlock: { lifetime: 90 },
+		scope: "team",
 	},
 	{
 		id: "mercy",
@@ -126,6 +176,7 @@ export const UPGRADES = [
 		base: 18,
 		growth: 1.5,
 		unlock: { lifetime: 220 },
+		scope: "team",
 	},
 	{
 		id: "combo",
@@ -135,6 +186,7 @@ export const UPGRADES = [
 		base: 55,
 		growth: 1.55,
 		unlock: { lifetime: 320 },
+		scope: "team",
 	},
 	{
 		id: "intern",
@@ -144,6 +196,7 @@ export const UPGRADES = [
 		base: 70,
 		growth: 1.48,
 		unlock: { lifetime: 480 },
+		scope: "team",
 	},
 	{
 		id: "lucky",
@@ -153,6 +206,7 @@ export const UPGRADES = [
 		base: 48,
 		growth: 1.58,
 		unlock: { lifetime: 320 },
+		scope: "team",
 	},
 	{
 		id: "magnet",
@@ -162,6 +216,7 @@ export const UPGRADES = [
 		base: 35,
 		growth: 1,
 		unlock: { lifetime: 90 },
+		scope: "team",
 	},
 	{
 		id: "undo",
@@ -171,6 +226,7 @@ export const UPGRADES = [
 		base: 90,
 		growth: 2.4,
 		unlock: { lifetime: 320 },
+		scope: "personal",
 	},
 	{
 		id: "glass",
@@ -180,6 +236,7 @@ export const UPGRADES = [
 		base: 28,
 		growth: 1,
 		unlock: { lifetime: 40 },
+		scope: "team",
 	},
 	{
 		id: "golden",
@@ -189,6 +246,7 @@ export const UPGRADES = [
 		base: 100,
 		growth: 1.7,
 		unlock: { lifetime: 480 },
+		scope: "team",
 	},
 	{
 		id: "scrap",
@@ -198,6 +256,7 @@ export const UPGRADES = [
 		base: 12,
 		growth: 1.38,
 		unlock: { lifetime: 15 },
+		scope: "team",
 	},
 	{
 		id: "strict",
@@ -207,6 +266,7 @@ export const UPGRADES = [
 		base: 30,
 		growth: 1,
 		unlock: { lifetime: 15 },
+		scope: "team",
 	},
 	{
 		id: "shelf",
@@ -216,11 +276,34 @@ export const UPGRADES = [
 		base: 45,
 		growth: 1.85,
 		unlock: { lifetime: 140 },
+		scope: "team",
 	},
 ];
 
 export function upgradeById(id) {
-	return UPGRADES.find((item) => item.id === id);
+	return UPGRADES.find((item) => item.id === id) || SLOT_UPGRADES.find((item) => item.id === id);
+}
+
+export function slotUpgradeById(id) {
+	return SLOT_UPGRADES.find((item) => item.id === id);
+}
+
+export function upgradesForScope(scope) {
+	if (scope === "slot") return SLOT_UPGRADES;
+	return UPGRADES.filter((item) => item.scope === scope);
+}
+
+export function slotLength(index) {
+	return SLOT_LENGTHS[Math.max(0, Math.min(SLOT_LENGTHS.length - 1, Math.floor(Number(index) || 0)))];
+}
+
+function emptySlotUpgrades() {
+	return Object.fromEntries(SLOT_UPGRADES.map((item) => [item.id, 0]));
+}
+
+export function slotLevel(vault, slotIndex, id) {
+	const row = vault?.slotUpgrades?.[slotIndex] || vault?.slotUpgrades?.[String(slotIndex)];
+	return Number(row?.[id] || 0);
 }
 
 export function defaultVault() {
@@ -236,6 +319,7 @@ export function defaultVault() {
 		credits: {},
 		stats: {},
 		upgrades: Object.fromEntries(UPGRADES.map((item) => [item.id, 0])),
+		slotUpgrades: Array.from({ length: SLOT_LENGTHS.length }, () => emptySlotUpgrades()),
 		recent: [],
 		log: [],
 		lastSolveAt: 0,
@@ -261,44 +345,60 @@ export function totalUpgradeLevels(vault) {
 	return UPGRADES.reduce((sum, spec) => sum + levelOf(vault, spec.id), 0);
 }
 
-export function upgradeUnlocked(vault, id) {
+export function upgradeUnlocked(vault, id, slotIndex = 0) {
 	const spec = upgradeById(id);
 	if (!spec) return false;
-	if (levelOf(vault, id) > 0) return true;
+	const level = spec.scope === "slot" ? slotLevel(vault, slotIndex, id) : levelOf(vault, id);
+	if (level > 0) return true;
+	if (Number(vault?.lifetime || 0) < Number(spec.unlock?.lifetime || 0)) return false;
+	if (spec.scope === "slot" || spec.scope === "personal") return true;
 	const index = UPGRADES.findIndex((item) => item.id === id);
 	const visible = Math.min(UPGRADES.length, 2 + totalUpgradeLevels(vault));
 	return index < visible;
 }
 
-export function canBuy(vault, id) {
+export function canBuy(vault, id, slotIndex = 0) {
 	const spec = upgradeById(id);
-	if (!spec || !upgradeUnlocked(vault, id)) return false;
-	const level = levelOf(vault, id);
+	if (!spec || !upgradeUnlocked(vault, id, slotIndex)) return false;
+	const level = spec.scope === "slot" ? slotLevel(vault, slotIndex, id) : levelOf(vault, id);
 	if (level >= spec.max) return false;
 	return vault.coins >= upgradeCost(id, level);
 }
 
-export function buyUpgrade(vault, id) {
+export function buyUpgrade(vault, id, slotIndex = 0) {
 	const next = cloneVault(vault);
-	if (!canBuy(next, id)) return { ok: false, vault: next, reason: "Cannot buy that upgrade." };
-	const level = levelOf(next, id);
+	if (!canBuy(next, id, slotIndex)) return { ok: false, vault: next, reason: "Cannot buy that upgrade." };
+	const spec = upgradeById(id);
+	const level = spec.scope === "slot" ? slotLevel(next, slotIndex, id) : levelOf(next, id);
 	const cost = upgradeCost(id, level);
 	next.coins -= cost;
-	next.upgrades[id] = level + 1;
+	if (spec.scope === "slot") {
+		next.slotUpgrades = normalizeSlotUpgrades(next.slotUpgrades);
+		next.slotUpgrades[slotIndex][id] = level + 1;
+	} else {
+		next.upgrades[id] = level + 1;
+	}
 	next.rev += 1;
 	next.updatedAt = Date.now();
-	pushLog(next, `Bought ${upgradeById(id).name} ${level + 1} for ${cost} coins.`);
+	const where = spec.scope === "slot" ? ` on slot ${slotIndex + 1}` : "";
+	pushLog(next, `Bought ${spec.name} ${level + 1}${where} for ${cost} coins.`);
 	return { ok: true, vault: next, cost };
 }
 
-export function maxGuesses(vault) {
-	return 6 + levelOf(vault, "rows");
+export function maxGuesses(vault, slotIndex = 0) {
+	return BASE_GUESSES + slotLevel(vault, slotIndex, "rows");
 }
 
-export function scribeIntervalMs(vault) {
-	const level = levelOf(vault, "scribe");
+export function scribeIntervalMs(vault, slotIndex = 0) {
+	const level = slotLevel(vault, slotIndex, "scribe");
 	if (!level) return 0;
 	return Math.max(4000, Math.round((22 - level * 2.1) * 1000));
+}
+
+export function typerIntervalMs(vault, slotIndex = 0) {
+	const level = slotLevel(vault, slotIndex, "typer");
+	if (!level) return 0;
+	return Math.max(5000, Math.round((18 - level * 1.8) * 1000));
 }
 
 export function crowCooldownMs(vault) {
@@ -307,14 +407,36 @@ export function crowCooldownMs(vault) {
 	return Math.max(4000, Math.round((16 - level * 1.8) * 1000));
 }
 
-export function nextWordDelayMs(vault) {
-	const level = levelOf(vault, "quick");
+export function solveCooldownMs(vault) {
+	const level = levelOf(vault, "solve");
+	if (!level) return 0;
+	return Math.max(12000, 36000 - level * 5000);
+}
+
+export function hourglassCooldownMs(vault) {
+	const level = levelOf(vault, "hourglass");
+	if (!level) return 0;
+	return Math.max(15000, 40000 - level * 5000);
+}
+
+export function hourglassBonusMs(vault) {
+	const level = levelOf(vault, "hourglass");
+	if (!level) return 0;
+	return 15000 + level * 5000;
+}
+
+export function wordDurationMs(vault) {
+	return BASE_WORD_MS + levelOf(vault, "clock") * 10000;
+}
+
+export function nextWordDelayMs(vault, slotIndex = 0) {
+	const level = slotLevel(vault, slotIndex, "quick");
 	if (!level) return 0;
 	return Math.max(2000, 4500 - level * 500);
 }
 
 function emptyStats(name) {
-	return { name: name || "Guest", right: 0, wrong: 0, words: {}, buys: {} };
+	return { name: name || "Guest", right: 0, wrong: 0, unknown: 0, words: {}, buys: {} };
 }
 
 export function recordGuessStats(vault, player, word, marks) {
@@ -324,6 +446,7 @@ export function recordGuessStats(vault, player, word, marks) {
 	stats.name = String(player?.name || stats.name || "Guest").slice(0, 18);
 	stats.words = { ...(stats.words || {}) };
 	stats.buys = { ...(stats.buys || {}) };
+	stats.unknown = Math.max(0, Math.floor(Number(stats.unknown || 0)));
 	for (const mark of marks || []) {
 		if (mark === "correct") stats.right += 1;
 		else stats.wrong += 1;
@@ -332,6 +455,30 @@ export function recordGuessStats(vault, player, word, marks) {
 	if (guess) stats.words[guess] = Number(stats.words[guess] || 0) + 1;
 	next.stats = { ...(next.stats || {}), [id]: stats };
 	return next;
+}
+
+export function recordUnknownGuess(vault, player) {
+	const id = String(player?.id || player?.name || "someone").slice(0, 40);
+	const stats = { ...emptyStats(player?.name), ...(vault.stats?.[id] || {}) };
+	stats.name = String(player?.name || stats.name || "Guest").slice(0, 18);
+	stats.words = { ...(stats.words || {}) };
+	stats.buys = { ...(stats.buys || {}) };
+	stats.unknown = Math.max(0, Math.floor(Number(stats.unknown || 0))) + 1;
+	vault.stats = { ...(vault.stats || {}), [id]: stats };
+	return vault;
+}
+
+export function normalizeSlotUpgrades(raw) {
+	const rows = [];
+	for (let i = 0; i < SLOT_LENGTHS.length; i += 1) {
+		const source = raw?.[i] || raw?.[String(i)] || {};
+		const next = emptySlotUpgrades();
+		for (const spec of SLOT_UPGRADES) {
+			next[spec.id] = Math.max(0, Math.min(spec.max, Math.floor(Number(source?.[spec.id] || 0))));
+		}
+		rows.push(next);
+	}
+	return rows;
 }
 
 export function recordBuyStats(vault, player, upgradeId) {
@@ -538,6 +685,7 @@ export function applyPrestige(vault) {
 	next.coins = 0;
 	next.streak = 0;
 	next.upgrades = Object.fromEntries(UPGRADES.map((item) => [item.id, 0]));
+	next.slotUpgrades = Array.from({ length: SLOT_LENGTHS.length }, () => emptySlotUpgrades());
 	next.rev += 1;
 	next.updatedAt = Date.now();
 	pushLog(next, `The vault was rebound. Prestige ${next.prestige} now pays ${Math.round(prestigeMultiplier(next) * 100)}%.`);
@@ -572,7 +720,7 @@ export function sanitizeVault(raw) {
 				}
 			}
 			if (entry?.buys && typeof entry.buys === "object") {
-				for (const spec of UPGRADES) {
+				for (const spec of [...UPGRADES, ...SLOT_UPGRADES]) {
 					const count = Math.max(0, Math.floor(Number(entry.buys[spec.id] || 0)));
 					if (count) buys[spec.id] = count;
 				}
@@ -581,6 +729,7 @@ export function sanitizeVault(raw) {
 				name: String(entry?.name || "Guest").slice(0, 18),
 				right: Math.max(0, Math.floor(Number(entry?.right || 0))),
 				wrong: Math.max(0, Math.floor(Number(entry?.wrong || 0))),
+				unknown: Math.max(0, Math.floor(Number(entry?.unknown || 0))),
 				words,
 				buys,
 			};
@@ -603,37 +752,49 @@ export function sanitizeVault(raw) {
 		const level = Math.max(0, Math.min(spec.max, Math.floor(Number(raw.upgrades?.[spec.id] || 0))));
 		vault.upgrades[spec.id] = level;
 	}
+	vault.slotUpgrades = normalizeSlotUpgrades(raw.slotUpgrades);
+	const legacyRows = Math.max(0, Math.floor(Number(raw.upgrades?.rows || 0)));
+	const legacyScribe = Math.max(0, Math.floor(Number(raw.upgrades?.scribe || 0)));
+	const legacyQuick = Math.max(0, Math.floor(Number(raw.upgrades?.quick || 0)));
+	if (!raw.slotUpgrades && (legacyRows || legacyScribe || legacyQuick)) {
+		for (const row of vault.slotUpgrades) {
+			row.rows = Math.min(4, legacyRows);
+			row.scribe = Math.min(8, legacyScribe);
+			row.quick = Math.min(5, legacyQuick);
+		}
+	}
 	return vault;
 }
 
-export function describeUpgrade(vault, id) {
-	const level = levelOf(vault, id);
+export function describeUpgrade(vault, id, slotIndex = 0) {
+	const spec = upgradeById(id);
+	const level = spec?.scope === "slot" ? slotLevel(vault, slotIndex, id) : levelOf(vault, id);
 	if (id === "payday") return level ? `+${level * 20}% pay` : "next level +20% pay";
-	if (id === "scribe") return level ? `letter every ${(scribeIntervalMs(vault) / 1000).toFixed(1)}s` : "locked";
-	if (id === "crow") return level ? `hint every ${(crowCooldownMs(vault) / 1000).toFixed(1)}s` : "locked";
+	if (id === "scribe") return level ? `letter every ${(scribeIntervalMs(vault, slotIndex) / 1000).toFixed(1)}s` : "not bought yet";
+	if (id === "typer") return level ? `auto word every ${(typerIntervalMs(vault, slotIndex) / 1000).toFixed(1)}s` : "not bought yet";
+	if (id === "crow") return level ? `hint every ${(crowCooldownMs(vault) / 1000).toFixed(1)}s` : "not bought yet";
+	if (id === "solve") return level ? `correct word every ${(solveCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
+	if (id === "hourglass") return level ? `+${Math.round(hourglassBonusMs(vault) / 1000)}s every ${(hourglassCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
+	if (id === "clock") return `${Math.round(wordDurationMs(vault) / 1000)}s per word`;
 	if (id === "freeink") return `${level} starting letter${level === 1 ? "" : "s"}`;
-	if (id === "lexicon") {
-		const weights = lengthWeights(vault);
-		return `weights ${weights[3]}/${weights[4]}/${weights[5]}/${weights[6]}`;
-	}
-	if (id === "rows") return `${maxGuesses(vault)} guesses`;
+	if (id === "rows") return `${maxGuesses(vault, slotIndex)} guesses`;
 	if (id === "streak") return `streak x${streakMultiplier({ ...vault, streak: Math.max(vault.streak, 1) }).toFixed(2)}`;
 	if (id === "echo") return `${level} echo letter${level === 1 ? "" : "s"}`;
-	if (id === "quick") return level ? `auto next word in ${(nextWordDelayMs(vault) / 1000).toFixed(1)}s` : "press Enter for the next word";
-	if (id === "vowels") return level ? "vowels revealed" : "locked";
+	if (id === "quick") return level ? `auto next word in ${(nextWordDelayMs(vault, slotIndex) / 1000).toFixed(1)}s` : "press Enter for the next word";
+	if (id === "vowels") return level ? "vowels revealed" : "not bought yet";
 	if (id === "mercy") return `fail pays ${mercyPay(vault, 3)} on 3-letter words`;
-	if (id === "combo") return level ? `combo +${Math.round(level * 12)}%` : "locked";
-	if (id === "intern") return level ? `${internPay(vault)} coins / ${(internIntervalMs(vault) / 1000).toFixed(0)}s` : "locked";
+	if (id === "combo") return level ? `combo +${Math.round(level * 12)}%` : "not bought yet";
+	if (id === "intern") return level ? `${internPay(vault)} coins / ${(internIntervalMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
 	if (id === "lucky") return `${Math.round(level * 8)}% double chance`;
-	if (id === "magnet") return level ? "dead letters dimmed" : "locked";
+	if (id === "magnet") return level ? "dead letters dimmed" : "not bought yet";
 	if (id === "undo") return `${level} undo${level === 1 ? "" : "s"} per board`;
-	if (id === "glass") return level ? "remaining answers shown" : "locked";
+	if (id === "glass") return level ? "remaining answers shown" : "not bought yet";
 	if (id === "golden") return `${Math.round(goldenChance(vault) * 100)}% golden words`;
 	if (id === "latch") return level ? "correct letters lock" : "letters stay free";
-	if (id === "scrap") return level ? `${scrapPay(vault, 3)} coins from 3 wrong letters` : "locked";
-	if (id === "strict") return level ? "clue breaks are blocked" : "locked";
+	if (id === "scrap") return level ? `${scrapPay(vault, 3)} coins from 3 wrong letters` : "not bought yet";
+	if (id === "strict") return level ? "clue breaks are blocked" : "not bought yet";
 	if (id === "shelf") return `${shelfCount(vault)} word${shelfCount(vault) === 1 ? "" : "s"} on the desk`;
-	if (id === "slots") return `${slotCount(vault)} shared word${slotCount(vault) === 1 ? "" : "s"}`;
-	if (id === "spark") return level ? `ready every ${(sparkCooldownMs(vault) / 1000).toFixed(0)}s` : "locked";
+	if (id === "slots") return `${slotCount(vault)} letter slot${slotCount(vault) === 1 ? "" : "s"}`;
+	if (id === "spark") return level ? `ready every ${(sparkCooldownMs(vault) / 1000).toFixed(0)}s` : "not bought yet";
 	return "";
 }
