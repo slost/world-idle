@@ -32,6 +32,7 @@ import {
 	slotCount,
 	slotLength,
 	solveCooldownMs,
+	shownWinPay,
 	solvePay,
 	sparkCooldownMs,
 	typerIntervalMs,
@@ -99,7 +100,7 @@ const state = {
 	hourglassAt: 0,
 	internAt: 0,
 	sideTab: "upgrades",
-	upgradeTab: "team",
+	upgradeTab: "slot",
 	saveKey: soloKey(),
 	isHost: true,
 	guessSeq: 0,
@@ -1422,13 +1423,11 @@ function renderBoard() {
 	scroller.classList.toggle("faded", scroller.scrollTop > 4);
 	const left = board.status === "play" ? Math.max(0, Math.ceil((Number(board.endsAt || 0) - now()) / 1000)) : 0;
 	$("word-meta").textContent = `${board.length} letters${board.golden ? " · golden" : ""} · ${board.guesses.length}/${rows} · ${left}s`;
-	const winPay = solvePay(state.vault, {
+	const winPay = shownWinPay(state.vault, {
 		length: board.length,
-		guessesUsed: board.guesses.length + 1,
-		won: true,
 		golden: board.golden,
 	});
-	$("pay-meta").textContent = `Win ${winPay} · ${letterPay(state.vault, 1)} per correct letter`;
+	$("pay-meta").textContent = `ทองที่จะได้เมื่อชนะ ${winPay} (+${letterPay(state.vault, 1)})`;
 }
 
 function renderGuessBlock(board, current) {
@@ -1500,7 +1499,7 @@ function renderShop() {
 			? Number(state.vault.slotUpgrades?.[state.slotIndex]?.[spec.id] || 0)
 			: levelOf(state.vault, spec.id);
 		const maxed = level >= spec.max;
-		const cost = upgradeCost(spec.id, level);
+		const cost = upgradeCost(spec.id, level, state.slotIndex);
 		const card = document.createElement("article");
 		card.className = "upgrade";
 		card.innerHTML = `

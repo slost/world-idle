@@ -5,6 +5,7 @@ import {
 	applySolve,
 	buyUpgrade,
 	defaultVault,
+	shownWinPay,
 	solvePay,
 	upgradeCost,
 	upgradeUnlocked,
@@ -46,6 +47,22 @@ test("filterAnswers keeps only words that match the clue history", () => {
 	const remaining = filterAnswers(3, history);
 	assert.equal(remaining.includes("car"), true);
 	assert.equal(remaining.includes("cat"), false);
+});
+
+test("extra line starts at 5 on the first slot and stays cheaper later", () => {
+	assert.equal(upgradeCost("rows", 0, 0), 5);
+	assert.ok(upgradeCost("rows", 1, 0) > 5);
+	assert.ok(upgradeCost("rows", 0, 1) > upgradeCost("rows", 0, 0));
+	assert.equal(upgradeCost("scribe", 0, 1), upgradeCost("scribe", 0, 0));
+});
+
+test("shown win pay stays fixed while a word is in progress", () => {
+	const vault = defaultVault();
+	assert.equal(shownWinPay(vault, { length: 3 }), 10);
+	assert.equal(shownWinPay(vault, { length: 3, golden: true }), 50);
+	assert.ok(solvePay(vault, { length: 3, guessesUsed: 1, won: true }) > shownWinPay(vault, { length: 3 }));
+	vault.upgrades.payday = 1;
+	assert.equal(shownWinPay(vault, { length: 3 }), 12);
 });
 
 test("payday and longer words increase solve pay", () => {
