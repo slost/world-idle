@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Wordmint — co-op word vault</title>
+	<meta name="description" content="A co-op incremental Wordle game. Share a password, crack words, and upgrade the vault together." />
+	<link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+	<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
+	<link rel="stylesheet" href="./css/game.css" />
+</head>
+<body>
+	<main id="lobby" class="lobby">
+		<section class="hero">
+			<p class="eyebrow">Co-op incremental</p>
+			<h1>Wordmint</h1>
+			<p class="lede">Crack short words, mint coins, and upgrade a shared vault. Friends join with the same password.</p>
+		</section>
+		<form class="card lobby-card" onsubmit="return false;">
+			<label>Name
+				<input id="name" maxlength="18" autocomplete="nickname" placeholder="Mina" />
+			</label>
+			<label>Room password
+				<input id="password" maxlength="48" autocomplete="off" placeholder="amber-ink" />
+			</label>
+			<div class="lobby-actions">
+				<button type="button" id="join-room" class="primary">Join or open room</button>
+				<button type="button" id="play-solo">Play solo</button>
+			</div>
+			<p id="lobby-error" class="error" role="status"></p>
+			<ul class="rules">
+				<li>Each player gets their own board. Coins and upgrades are shared.</li>
+				<li>Words start at 3 letters. Longer Lexicon randomly deals 4, 5, and 6.</li>
+				<li>The invite link keeps the password in the URL hash.</li>
+			</ul>
+		</form>
+	</main>
+
+	<main id="game" class="game" hidden>
+		<header class="topbar">
+			<div>
+				<p class="eyebrow" id="room-label">Solo vault</p>
+				<h1>Wordmint</h1>
+			</div>
+			<div class="stats">
+				<div><span>Coins</span><strong id="coin-count">0</strong></div>
+				<div><span>Lifetime</span><strong id="lifetime-count">0</strong></div>
+				<div><span>Streak</span><strong id="streak-count">0</strong></div>
+				<div><span>Prestige</span><strong id="prestige-count">0</strong></div>
+			</div>
+			<div class="top-actions">
+				<button type="button" id="copy-invite">Copy invite</button>
+				<button type="button" id="leave-btn">Leave</button>
+			</div>
+		</header>
+
+		<section class="layout">
+			<section class="play card">
+				<div class="play-head">
+					<p id="word-meta">3 letters</p>
+					<p id="message" class="message"></p>
+				</div>
+				<div id="board" class="board" aria-live="polite"></div>
+				<p id="vowel-line" class="meta"></p>
+				<p id="glass-line" class="meta"></p>
+				<p id="hint-line" class="meta"></p>
+				<div class="play-tools">
+					<button type="button" id="crow-btn" hidden>Ask the crow</button>
+					<button type="button" id="use-hint" hidden>Use suggestion</button>
+					<button type="button" id="undo-btn" hidden>Second draft</button>
+				</div>
+				<div id="keyboard" class="keyboard">
+					<div class="krow">
+						<button type="button" data-key="q">Q</button><button type="button" data-key="w">W</button><button type="button" data-key="e">E</button><button type="button" data-key="r">R</button><button type="button" data-key="t">T</button><button type="button" data-key="y">Y</button><button type="button" data-key="u">U</button><button type="button" data-key="i">I</button><button type="button" data-key="o">O</button><button type="button" data-key="p">P</button>
+					</div>
+					<div class="krow">
+						<button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button>
+					</div>
+					<div class="krow">
+						<button type="button" data-key="enter" class="wide">Enter</button>
+						<button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button>
+						<button type="button" data-key="back" class="wide">⌫</button>
+					</div>
+				</div>
+			</section>
+
+			<aside class="side">
+				<section class="card">
+					<h2>Table</h2>
+					<div id="people" class="people"></div>
+					<ul id="log" class="log"></ul>
+				</section>
+				<section class="card shop-card">
+					<div class="shop-head">
+						<h2>Vault shop</h2>
+						<button type="button" id="prestige-btn">Rebind vault</button>
+					</div>
+					<div id="shop" class="shop"></div>
+				</section>
+			</aside>
+		</section>
+		<div id="toast" class="toast" hidden></div>
+	</main>
+	<script type="module" src="./js/app.js"></script>
+</body>
+</html>

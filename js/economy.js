@@ -1,0 +1,415 @@
+export const LENGTH_PAY = { 3: 10, 4: 22, 5: 48, 6: 110 };
+
+export const UPGRADES = [
+	{
+		id: "payday",
+		name: "Heavier Purse",
+		desc: "Each solve pays more coins.",
+		max: 20,
+		base: 15,
+		growth: 1.42,
+	},
+	{
+		id: "scribe",
+		name: "Auto Scribe",
+		desc: "Every few seconds, a correct letter is filled onto your board.",
+		max: 8,
+		base: 25,
+		growth: 1.55,
+	},
+	{
+		id: "crow",
+		name: "Hint Crow",
+		desc: "A crow suggests a legal word that still fits your clues.",
+		max: 6,
+		base: 40,
+		growth: 1.58,
+	},
+	{
+		id: "freeink",
+		name: "Free Ink",
+		desc: "Start each word with letters already revealed.",
+		max: 3,
+		base: 55,
+		growth: 2.15,
+	},
+	{
+		id: "lexicon",
+		name: "Longer Lexicon",
+		desc: "Randomly deal longer words. Longer words pay more.",
+		max: 8,
+		base: 30,
+		growth: 1.68,
+	},
+	{
+		id: "rows",
+		name: "Extra Row",
+		desc: "One more guess on every board.",
+		max: 3,
+		base: 80,
+		growth: 2.35,
+	},
+	{
+		id: "streak",
+		name: "Streak Ink",
+		desc: "Consecutive solves raise a shared pay multiplier.",
+		max: 8,
+		base: 35,
+		growth: 1.5,
+	},
+	{
+		id: "echo",
+		name: "Team Echo",
+		desc: "When a teammate solves a word, you receive a free letter.",
+		max: 3,
+		base: 60,
+		growth: 1.9,
+	},
+	{
+		id: "quick",
+		name: "Quick Bind",
+		desc: "The next word arrives sooner after a board ends.",
+		max: 5,
+		base: 20,
+		growth: 1.48,
+	},
+	{
+		id: "vowels",
+		name: "Vowel Lamp",
+		desc: "Shows which vowels appear in the secret word.",
+		max: 1,
+		base: 45,
+		growth: 1,
+	},
+	{
+		id: "mercy",
+		name: "Mercy Purse",
+		desc: "Failed boards still pay a larger consolation.",
+		max: 5,
+		base: 18,
+		growth: 1.5,
+	},
+	{
+		id: "combo",
+		name: "Combo Bell",
+		desc: "Team solves close together earn a bonus.",
+		max: 5,
+		base: 55,
+		growth: 1.55,
+	},
+	{
+		id: "intern",
+		name: "Ink Intern",
+		desc: "A helper slowly solves words and adds coins to the vault.",
+		max: 10,
+		base: 70,
+		growth: 1.48,
+	},
+	{
+		id: "lucky",
+		name: "Lucky Stamp",
+		desc: "Chance for a solve to pay double.",
+		max: 6,
+		base: 48,
+		growth: 1.58,
+	},
+	{
+		id: "magnet",
+		name: "Letter Magnet",
+		desc: "Dims letters that can no longer appear in the secret word.",
+		max: 1,
+		base: 35,
+		growth: 1,
+	},
+	{
+		id: "undo",
+		name: "Second Draft",
+		desc: "Undo the last guess, once or twice per board.",
+		max: 2,
+		base: 90,
+		growth: 2.4,
+	},
+	{
+		id: "glass",
+		name: "Dictionary Glass",
+		desc: "Shows how many answers still fit your clues.",
+		max: 1,
+		base: 28,
+		growth: 1,
+	},
+	{
+		id: "golden",
+		name: "Golden Seal",
+		desc: "Golden words appear more often. They pay five times as much.",
+		max: 5,
+		base: 100,
+		growth: 1.7,
+	},
+];
+
+export function upgradeById(id) {
+	return UPGRADES.find((item) => item.id === id);
+}
+
+export function defaultVault() {
+	return {
+		rev: 0,
+		hostId: null,
+		coins: 0,
+		lifetime: 0,
+		prestige: 0,
+		streak: 0,
+		solves: 0,
+		fails: 0,
+		upgrades: Object.fromEntries(UPGRADES.map((item) => [item.id, 0])),
+		recent: [],
+		log: [],
+		lastSolveAt: 0,
+		updatedAt: Date.now(),
+	};
+}
+
+export function cloneVault(vault) {
+	return JSON.parse(JSON.stringify(vault || defaultVault()));
+}
+
+export function levelOf(vault, id) {
+	return Number(vault?.upgrades?.[id] || 0);
+}
+
+export function upgradeCost(id, level) {
+	const spec = upgradeById(id);
+	if (!spec) return Infinity;
+	return Math.floor(spec.base * spec.growth ** level);
+}
+
+export function canBuy(vault, id) {
+	const spec = upgradeById(id);
+	if (!spec) return false;
+	const level = levelOf(vault, id);
+	if (level >= spec.max) return false;
+	return vault.coins >= upgradeCost(id, level);
+}
+
+export function buyUpgrade(vault, id) {
+	const next = cloneVault(vault);
+	if (!canBuy(next, id)) return { ok: false, vault: next, reason: "Cannot buy that upgrade." };
+	const level = levelOf(next, id);
+	const cost = upgradeCost(id, level);
+	next.coins -= cost;
+	next.upgrades[id] = level + 1;
+	next.rev += 1;
+	next.updatedAt = Date.now();
+	pushLog(next, `Bought ${upgradeById(id).name} ${level + 1} for ${cost} coins.`);
+	return { ok: true, vault: next, cost };
+}
+
+export function maxGuesses(vault) {
+	return 6 + levelOf(vault, "rows");
+}
+
+export function scribeIntervalMs(vault) {
+	const level = levelOf(vault, "scribe");
+	if (!level) return 0;
+	return Math.max(4000, Math.round((22 - level * 2.1) * 1000));
+}
+
+export function crowCooldownMs(vault) {
+	const level = levelOf(vault, "crow");
+	if (!level) return 0;
+	return Math.max(4000, Math.round((16 - level * 1.8) * 1000));
+}
+
+export function nextWordDelayMs(vault) {
+	return Math.max(350, 1400 - levelOf(vault, "quick") * 200);
+}
+
+export function internIntervalMs(vault) {
+	const level = levelOf(vault, "intern");
+	if (!level) return 0;
+	return Math.max(6000, Math.round((28 - level * 2) * 1000));
+}
+
+export function internPay(vault) {
+	const level = levelOf(vault, "intern");
+	if (!level) return 0;
+	return Math.round(6 + level * 4 * paydayMultiplier(vault) * prestigeMultiplier(vault));
+}
+
+export function paydayMultiplier(vault) {
+	return 1 + levelOf(vault, "payday") * 0.2;
+}
+
+export function prestigeMultiplier(vault) {
+	return 1 + Number(vault.prestige || 0) * 0.5;
+}
+
+export function streakMultiplier(vault) {
+	const level = levelOf(vault, "streak");
+	if (!level) return 1;
+	const streak = Math.max(0, Number(vault.streak || 0));
+	return 1 + Math.min(streak, 8 + level) * (0.04 * level);
+}
+
+export function goldenChance(vault) {
+	return 0.04 + levelOf(vault, "golden") * 0.03;
+}
+
+export function lengthWeights(vault) {
+	const level = levelOf(vault, "lexicon");
+	const weights = { 3: 100, 4: 0, 5: 0, 6: 0 };
+	if (level >= 1) weights[4] = 18 + level * 7;
+	if (level >= 3) weights[5] = 10 + (level - 2) * 8;
+	if (level >= 5) weights[6] = 8 + (level - 4) * 7;
+	if (level >= 2) weights[3] = Math.max(18, 100 - level * 11);
+	return weights;
+}
+
+export function rollLength(vault, rng = Math.random) {
+	const weights = lengthWeights(vault);
+	const entries = Object.entries(weights).filter(([, weight]) => weight > 0);
+	const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
+	let ticket = rng() * total;
+	for (const [length, weight] of entries) {
+		ticket -= weight;
+		if (ticket <= 0) return Number(length);
+	}
+	return 3;
+}
+
+export function guessMultiplier(guessesUsed, won) {
+	if (!won) return 0;
+	const table = { 1: 2.6, 2: 2.1, 3: 1.7, 4: 1.35, 5: 1.15, 6: 1, 7: 0.9, 8: 0.82, 9: 0.75 };
+	return table[guessesUsed] || 0.7;
+}
+
+export function mercyPay(vault, length) {
+	const base = LENGTH_PAY[length] || 10;
+	return Math.max(1, Math.round(base * (0.12 + levelOf(vault, "mercy") * 0.08) * paydayMultiplier(vault) * prestigeMultiplier(vault)));
+}
+
+export function solvePay(vault, { length, guessesUsed, won, golden = false, lucky = false, combo = false }) {
+	if (!won) return mercyPay(vault, length);
+	let pay = (LENGTH_PAY[length] || 10) * guessMultiplier(guessesUsed, true);
+	pay *= paydayMultiplier(vault);
+	pay *= prestigeMultiplier(vault);
+	pay *= streakMultiplier(vault);
+	if (golden) pay *= 5;
+	if (lucky) pay *= 2;
+	if (combo) pay *= 1 + 0.12 * levelOf(vault, "combo");
+	return Math.max(1, Math.round(pay));
+}
+
+export function applySolve(vault, report, now = Date.now()) {
+	const next = cloneVault(vault);
+	const comboWindow = 12000;
+	const combo = Boolean(levelOf(next, "combo") && next.lastSolveAt && now - next.lastSolveAt <= comboWindow && report.won);
+	const lucky = Boolean(report.won && report.lucky);
+	const pay = solvePay(next, { ...report, combo, lucky });
+	next.coins += pay;
+	next.lifetime += pay;
+	if (report.won) {
+		next.solves += 1;
+		next.streak += 1;
+		next.lastSolveAt = now;
+	} else {
+		next.fails += 1;
+		next.streak = 0;
+	}
+	next.recent = [report.word, ...(next.recent || [])].filter(Boolean).slice(0, 24);
+	next.rev += 1;
+	next.updatedAt = now;
+	const who = report.name || "Someone";
+	if (report.won) {
+		pushLog(next, `${who} cracked ${String(report.word || "").toUpperCase()} for ${pay} coins.`);
+	} else {
+		pushLog(next, `${who} missed ${String(report.word || "").toUpperCase()} and salvaged ${pay} coins.`);
+	}
+	return { vault: next, pay, combo, lucky };
+}
+
+export function applyInternTick(vault) {
+	const next = cloneVault(vault);
+	const pay = internPay(next);
+	if (!pay) return { vault: next, pay: 0 };
+	next.coins += pay;
+	next.lifetime += pay;
+	next.rev += 1;
+	next.updatedAt = Date.now();
+	pushLog(next, `The ink intern filed a word for ${pay} coins.`);
+	return { vault: next, pay };
+}
+
+export function prestigeCost() {
+	return 2500;
+}
+
+export function canPrestige(vault) {
+	return vault.lifetime >= prestigeCost() * (Number(vault.prestige || 0) + 1) && vault.coins >= 0;
+}
+
+export function applyPrestige(vault) {
+	const next = cloneVault(vault);
+	if (!canPrestige(next)) return { ok: false, vault: next };
+	next.prestige = Number(next.prestige || 0) + 1;
+	next.coins = 0;
+	next.streak = 0;
+	next.upgrades = Object.fromEntries(UPGRADES.map((item) => [item.id, 0]));
+	next.rev += 1;
+	next.updatedAt = Date.now();
+	pushLog(next, `The vault was rebound. Prestige ${next.prestige} now pays ${Math.round(prestigeMultiplier(next) * 100)}%.`);
+	return { ok: true, vault: next };
+}
+
+export function pushLog(vault, text) {
+	vault.log = [{ at: Date.now(), text }, ...(vault.log || [])].slice(0, 30);
+}
+
+export function sanitizeVault(raw) {
+	const base = defaultVault();
+	if (!raw || typeof raw !== "object") return base;
+	const vault = cloneVault(base);
+	vault.rev = Number(raw.rev || 0);
+	vault.hostId = raw.hostId || null;
+	vault.coins = Math.max(0, Math.floor(Number(raw.coins || 0)));
+	vault.lifetime = Math.max(0, Math.floor(Number(raw.lifetime || 0)));
+	vault.prestige = Math.max(0, Math.floor(Number(raw.prestige || 0)));
+	vault.streak = Math.max(0, Math.floor(Number(raw.streak || 0)));
+	vault.solves = Math.max(0, Math.floor(Number(raw.solves || 0)));
+	vault.fails = Math.max(0, Math.floor(Number(raw.fails || 0)));
+	vault.lastSolveAt = Number(raw.lastSolveAt || 0);
+	vault.updatedAt = Number(raw.updatedAt || Date.now());
+	vault.recent = Array.isArray(raw.recent) ? raw.recent.slice(0, 24) : [];
+	vault.log = Array.isArray(raw.log) ? raw.log.slice(0, 30) : [];
+	for (const spec of UPGRADES) {
+		const level = Math.max(0, Math.min(spec.max, Math.floor(Number(raw.upgrades?.[spec.id] || 0))));
+		vault.upgrades[spec.id] = level;
+	}
+	return vault;
+}
+
+export function describeUpgrade(vault, id) {
+	const level = levelOf(vault, id);
+	if (id === "payday") return `+${level * 20}% pay`;
+	if (id === "scribe") return level ? `letter every ${(scribeIntervalMs(vault) / 1000).toFixed(1)}s` : "locked";
+	if (id === "crow") return level ? `hint every ${(crowCooldownMs(vault) / 1000).toFixed(1)}s` : "locked";
+	if (id === "freeink") return `${level} starting letter${level === 1 ? "" : "s"}`;
+	if (id === "lexicon") {
+		const weights = lengthWeights(vault);
+		return `weights ${weights[3]}/${weights[4]}/${weights[5]}/${weights[6]}`;
+	}
+	if (id === "rows") return `${maxGuesses(vault)} guesses`;
+	if (id === "streak") return `streak x${streakMultiplier({ ...vault, streak: Math.max(vault.streak, 1) }).toFixed(2)}`;
+	if (id === "echo") return `${level} echo letter${level === 1 ? "" : "s"}`;
+	if (id === "quick") return `${(nextWordDelayMs(vault) / 1000).toFixed(2)}s delay`;
+	if (id === "vowels") return level ? "vowels revealed" : "locked";
+	if (id === "mercy") return `fail pays ${mercyPay(vault, 3)} on 3-letter words`;
+	if (id === "combo") return level ? `combo +${Math.round(level * 12)}%` : "locked";
+	if (id === "intern") return level ? `${internPay(vault)} coins / ${(internIntervalMs(vault) / 1000).toFixed(0)}s` : "locked";
+	if (id === "lucky") return `${Math.round(level * 8)}% double chance`;
+	if (id === "magnet") return level ? "dead letters dimmed" : "locked";
+	if (id === "undo") return `${level} undo${level === 1 ? "" : "s"} per board`;
+	if (id === "glass") return level ? "remaining answers shown" : "locked";
+	if (id === "golden") return `${Math.round(goldenChance(vault) * 100)}% golden words`;
+	return "";
+}
