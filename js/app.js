@@ -53,14 +53,13 @@ import {
 	saveTheme,
 	soloKey,
 } from "./storage.js";
-import { dealSlot, rememberSlot, sanitizeSlot, sanitizeSlots } from "./slots.js";
+import { assistLetter, dealSlot, rememberSlot, sanitizeSlot, sanitizeSlots, slotAutoComplete } from "./slots.js";
 import { latinLetterFromKey } from "./thai.js";
 import {
 	filterAnswers,
 	fitsHistory,
 	isAllowedGuess,
 	keyboardMarks,
-	missingGreens,
 	scoreGuess,
 	suggestAnswer,
 	vowelsIn,
@@ -181,8 +180,25 @@ function emptyLocked(length) {
 function freshSlot(index, history = []) {
 	const slot = dealSlot(state.vault, index, Math.random, state.vault.recent);
 	slot.history = history;
+	slot.ink = slot.ink || Array(slot.length).fill("");
 	slot.scribeAt = now() + (scribeIntervalMs(state.vault) || 0);
 	return slot;
+}
+
+function autoPlayer() {
+	return { id: "auto", name: "Auto" };
+}
+
+function maybeAutoSubmit(index, player = autoPlayer()) {
+	const slot = state.slots[index];
+	if (!slot || slot.status !== "play" || !slotAutoComplete(slot)) return false;
+	applyGuess(index, slot.answer, player);
+	return true;
+}
+
+function settleAutoSlots(player = autoPlayer()) {
+	if (state.net && !state.isHost) return;
+	for (let i = 0; i < state.slots.length; i += 1) maybeAutoSubmit(i, player);
 }
 
 function ensureSlots() {
@@ -202,6 +218,7 @@ function ensureSlots() {
 		if (Number(key) >= count) delete state.drafts[key];
 	}
 	syncBoardView();
+	settleAutoSlots();
 }
 
 function dealAllSlots() {
@@ -214,6 +231,7 @@ function dealAllSlots() {
 	state.crowAt = now();
 	state.boardSig = "";
 	state.slotSig = "";
+	settleAutoSlots();
 	publishSlots();
 	publishProfile();
 	render();
@@ -232,13 +250,14 @@ function redealSlot(index) {
 		state.pendingGuess = false;
 	}
 	syncBoardView();
+	maybeAutoSubmit(index);
 }
 
 function currentGuessPrefix() {
 	const board = state.board;
 	let text = "";
 	for (let i = 0; i < board.length; i += 1) {
-		text += board.locked[i] || board.current[i] || "";
+		text += assistLetter(board, i) || board.current[i] || "";
 	}
 	return text;
 }
@@ -247,7 +266,7 @@ function fillCurrentFromLocked() {
 	const board = state.board;
 	const chars = [];
 	for (let i = 0; i < board.length; i += 1) {
-		chars[i] = board.locked[i] || "";
+		chars[i] = assistLetter(board, i) || "";
 	}
 	let cursor = 0;
 	for (const letter of board.current) {
@@ -283,33 +302,39 @@ function eraseLetter() {
 	render();
 }
 
-function clearDraftIfLockedGrew(previousLocked, nextLocked) {
-	const before = (previousLocked || []).join("");
-	const after = (nextLocked || []).join("");
-	if (after !== before && currentDraft()) {
+function assistSignature(slot) {
+	return `${(slot?.locked || []).join("")}|${(slot?.ink || []).join("")}`;
+}
+
+function clearDraftIfAssistGrew(previous, next) {
+	if (assistSignature(previous) !== assistSignature(next) && currentDraft()) {
 		setDraft("");
 	}
 }
 
-function revealOnSlot(index, count = 1) {
+function revealOnSlot(index, count = 1, player = autoPlayer()) {
 	const slot = state.slots[index];
 	if (!slot || slot.status !== "play") return false;
-	const previous = [...slot.locked];
+	slot.ink = slot.ink || Array(slot.length).fill("");
+	const previous = { locked: [...slot.locked], ink: [...slot.ink] };
 	let changed = false;
 	for (let n = 0; n < count; n += 1) {
-		const spots = missingGreens(slot.answer, slot.locked);
+		const spots = [];
+		for (let i = 0; i < slot.length; i += 1) {
+			if (assistLetter(slot, i) !== slot.answer[i]) spots.push(i);
+		}
 		if (!spots.length) break;
 		const pick = spots[Math.floor(Math.random() * spots.length)];
-		slot.locked[pick] = slot.answer[pick];
+		slot.ink[pick] = slot.answer[pick];
 		changed = true;
 	}
-	if (changed && state.slotIndex === index) clearDraftIfLockedGrew(previous, slot.locked);
-	if (changed) {
-		publishSlots();
-		syncBoardView();
-		render();
-	}
-	return changed;
+	if (changed && state.slotIndex === index) clearDraftIfAssistGrew(previous, slot);
+	if (!changed) return false;
+	if (maybeAutoSubmit(index, player)) return true;
+	publishSlots();
+	syncBoardView();
+	render();
+	return true;
 }
 
 function revealLetter(count = 1) {
@@ -317,7 +342,7 @@ function revealLetter(count = 1) {
 		state.net.sparkAction.send({ slot: state.slotIndex, count, echo: true }, { target: electHostId(state.net, state.vault) });
 		return;
 	}
-	revealOnSlot(state.slotIndex, count);
+	revealOnSlot(state.slotIndex, count, { id: localUserId(), name: state.name });
 }
 
 function applyGuess(slotIndex, word, player) {
@@ -331,6 +356,7 @@ function applyGuess(slotIndex, word, player) {
 	}
 	const marks = scoreGuess(guess, slot.answer);
 	slot.guesses.push({ word: guess, marks });
+	slot.ink = Array(slot.length).fill("");
 	if (levelOf(state.vault, "latch")) {
 		for (let i = 0; i < marks.length; i += 1) {
 			if (marks[i] === "correct") slot.locked[i] = guess[i];
@@ -355,6 +381,25 @@ function applyGuess(slotIndex, word, player) {
 	syncBoardView();
 	render();
 	return { ok: true };
+}
+
+function skipSlot(index) {
+	const slot = state.slots[index];
+	if (!slot || slot.status === "play") return;
+	redealSlot(index);
+	publishSlots();
+	syncBoardView();
+	render();
+}
+
+function pressEnter() {
+	const slot = currentSlot();
+	if (slot && slot.status !== "play") {
+		if (!state.net || state.isHost) skipSlot(state.slotIndex);
+		else state.net.skipAction.send({ slot: state.slotIndex }, { target: electHostId(state.net, state.vault) });
+		return;
+	}
+	submitGuess();
 }
 
 function submitGuess() {
@@ -398,6 +443,7 @@ function finishSlot(index, won, player) {
 	const slot = state.slots[index];
 	slot.status = won ? "won" : "lost";
 	slot.nextAt = now() + nextWordDelayMs(state.vault);
+	slot.ink = Array(slot.length).fill("");
 	const lucky = won && Math.random() < levelOf(state.vault, "lucky") * 0.08;
 	const report = {
 		playerId: player.id,
@@ -412,7 +458,9 @@ function finishSlot(index, won, player) {
 	applyReport(report);
 	if (state.slotIndex === index) {
 		setDraft("");
-		state.message = won ? "Cracked." : `The word was ${slot.answer.toUpperCase()}.`;
+		state.message = won
+			? "Cracked. Press Enter to skip."
+			: `The word was ${slot.answer.toUpperCase()}. Press Enter to skip.`;
 		state.pendingGuess = false;
 		publishProfile();
 	}
@@ -466,7 +514,7 @@ function useHint() {
 	const hint = state.hint.toLowerCase();
 	const letters = [];
 	for (let i = 0; i < state.board.length; i += 1) {
-		if (!state.board.locked[i]) letters.push(hint[i]);
+		if (!assistLetter(state.board, i)) letters.push(hint[i]);
 	}
 	setDraft(letters.join(""));
 	render();
@@ -481,8 +529,8 @@ function useSpark() {
 	}
 	state.sparkAt = now() + sparkCooldownMs(state.vault);
 	if (!state.net || state.isHost) {
-		revealOnSlot(state.slotIndex, 1);
-		state.message = "Ink spark filled a letter.";
+		revealOnSlot(state.slotIndex, 1, { id: localUserId(), name: state.name });
+		if (currentSlot()?.status === "play") state.message = "Ink spark filled a letter.";
 		render();
 		return;
 	}
@@ -685,11 +733,11 @@ function applyRemoteSlots(raw) {
 		state.followBoard = true;
 		state.boardSig = "";
 		state.hint = "";
-		if (next?.status === "won") state.message = "Cracked.";
-		else if (next?.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}.`;
+		if (next?.status === "won") state.message = "Cracked. Press Enter to skip.";
+		else if (next?.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}. Press Enter to skip.`;
 		else if (next?.golden) state.message = "A golden word is on the desk.";
 	} else {
-		clearDraftIfLockedGrew(previous.locked, next.locked);
+		clearDraftIfAssistGrew(previous, next);
 		if (next.guesses.length !== previous.guesses.length) {
 			setDraft("");
 			if (state.pendingGuess && next.guesses.length > previous.guesses.length) {
@@ -697,8 +745,8 @@ function applyRemoteSlots(raw) {
 				announceGuess(last.word, last.marks);
 			}
 			state.pendingGuess = false;
-			if (next.status === "won") state.message = "Cracked.";
-			else if (next.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}.`;
+			if (next.status === "won") state.message = "Cracked. Press Enter to skip.";
+			else if (next.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}. Press Enter to skip.`;
 		}
 	}
 	syncBoardView();
@@ -849,9 +897,17 @@ async function startRoom() {
 				name: profile.name || "Teammate",
 			});
 		});
-		net.sparkAction.onMessage((payload) => {
+		net.sparkAction.onMessage((payload, { userId }) => {
 			if (!state.isHost) return;
-			revealOnSlot(Number(payload?.slot || 0), Math.max(1, Math.min(3, Number(payload?.count || 1))));
+			const profile = net.profile.get(userId) || {};
+			revealOnSlot(Number(payload?.slot || 0), Math.max(1, Math.min(3, Number(payload?.count || 1))), {
+				id: userId,
+				name: profile.name || "Teammate",
+			});
+		});
+		net.skipAction.onMessage((payload) => {
+			if (!state.isHost) return;
+			skipSlot(Number(payload?.slot || 0));
 		});
 		net.undoAction.onMessage((payload) => {
 			if (!state.isHost) return;
@@ -990,11 +1046,10 @@ function tick() {
 			if (!slot || slot.status !== "play" || !scribeMs) continue;
 			if (!slot.scribeAt) slot.scribeAt = t + scribeMs;
 			if (t >= slot.scribeAt) {
-				const previous = [...slot.locked];
 				revealOnSlot(i, 1);
-				slot.scribeAt = t + scribeMs;
-				if (state.slotIndex === i) {
-					clearDraftIfLockedGrew(previous, slot.locked);
+				const current = state.slots[i];
+				if (current) current.scribeAt = t + scribeMs;
+				if (state.slotIndex === i && current?.status === "play") {
 					state.message = "The scribe inked a letter.";
 				}
 				publishSlots();
@@ -1115,6 +1170,7 @@ function renderBoard() {
 		board.guesses.length,
 		board.current,
 		board.locked.join(""),
+		(board.ink || []).join(""),
 		rows,
 		state.history.length,
 		shelfCount(state.vault),
@@ -1359,7 +1415,7 @@ function onKey(event) {
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
 	if (event.key === "Enter") {
 		event.preventDefault();
-		submitGuess();
+		pressEnter();
 		return;
 	}
 	if (event.key === "Backspace") {
@@ -1427,7 +1483,7 @@ function bind() {
 		const button = event.target.closest("[data-key]");
 		if (!button) return;
 		const key = button.dataset.key;
-		if (key === "enter") submitGuess();
+		if (key === "enter") pressEnter();
 		else if (key === "back") eraseLetter();
 		else typeLetter(key);
 	});

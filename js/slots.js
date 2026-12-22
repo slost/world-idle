@@ -14,11 +14,12 @@ export function dealSlot(vault, index, rng = Math.random, recent = []) {
 	const answer = pickAnswer(length, rng, recent);
 	const golden = rng() < goldenChance(vault);
 	const locked = emptyLocked(length);
+	const ink = emptyLocked(length);
 	const free = Math.min(levelOf(vault, "freeink"), length);
 	const spots = [...Array(length).keys()];
 	for (let i = 0; i < free; i += 1) {
 		const pick = spots.splice(Math.floor(rng() * spots.length), 1)[0];
-		locked[pick] = answer[pick];
+		ink[pick] = answer[pick];
 	}
 	return {
 		index,
@@ -27,6 +28,7 @@ export function dealSlot(vault, index, rng = Math.random, recent = []) {
 		golden,
 		guesses: [],
 		locked,
+		ink,
 		status: "play",
 		startedAt: Date.now(),
 		nextAt: 0,
@@ -48,10 +50,17 @@ export function sanitizeSlot(raw, index, vault) {
 	const answer = String(raw?.answer || "").toLowerCase().replace(/[^a-z]/g, "").slice(0, length);
 	const guesses = Array.isArray(raw?.guesses) ? raw.guesses.map((guess) => sanitizeGuess(guess, length)).filter(Boolean).slice(0, maxGuesses(vault)) : [];
 	const locked = emptyLocked(length);
+	const ink = emptyLocked(length);
 	if (Array.isArray(raw?.locked)) {
 		for (let i = 0; i < length; i += 1) {
 			const letter = String(raw.locked[i] || "").toLowerCase();
 			locked[i] = /^[a-z]$/.test(letter) ? letter : "";
+		}
+	}
+	if (Array.isArray(raw?.ink)) {
+		for (let i = 0; i < length; i += 1) {
+			const letter = String(raw.ink[i] || "").toLowerCase();
+			ink[i] = /^[a-z]$/.test(letter) ? letter : "";
 		}
 	}
 	const history = Array.isArray(raw?.history)
@@ -69,6 +78,7 @@ export function sanitizeSlot(raw, index, vault) {
 		golden: Boolean(raw?.golden),
 		guesses,
 		locked,
+		ink,
 		status: raw?.status === "won" || raw?.status === "lost" ? raw.status : "play",
 		startedAt: Number(raw?.startedAt || Date.now()),
 		nextAt: Number(raw?.nextAt || 0),
@@ -87,6 +97,18 @@ export function sanitizeSlots(raw, vault) {
 		slots.push(slot && slot.answer ? slot : dealSlot(vault, i));
 	}
 	return slots;
+}
+
+export function assistLetter(slot, index) {
+	return slot?.locked?.[index] || slot?.ink?.[index] || "";
+}
+
+export function slotAutoComplete(slot) {
+	if (!slot?.answer) return false;
+	for (let i = 0; i < slot.answer.length; i += 1) {
+		if (assistLetter(slot, i) !== slot.answer[i]) return false;
+	}
+	return true;
 }
 
 export function rememberSlot(slot, vault) {

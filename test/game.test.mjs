@@ -16,7 +16,7 @@ import {
 	sparkCooldownMs,
 } from "../js/economy.js";
 import { latinLetterFromKey } from "../js/thai.js";
-import { rememberSlot, sanitizeSlots, slotCount as slotsFromHelper } from "../js/slots.js";
+import { rememberSlot, sanitizeSlots, slotAutoComplete, slotCount as slotsFromHelper } from "../js/slots.js";
 import { fitsHistory } from "../js/wordle.js";
 import { cleanChat } from "../js/net.js";
 import { roomIdForPassword } from "../js/net.js";
@@ -162,6 +162,16 @@ test("a finished slot keeps shelf history and drops it when the shelf is one", (
 	assert.deepEqual(rememberSlot(slot, vault).history, []);
 	vault.upgrades.shelf = 2;
 	assert.equal(rememberSlot(slot, vault).history.length, 1);
+});
+
+test("auto ink counts as a completed word once every letter is filled", () => {
+	const slot = {
+		answer: "cat",
+		locked: ["", "a", ""],
+		ink: ["c", "", "t"],
+	};
+	assert.equal(slotAutoComplete(slot), true);
+	assert.equal(slotAutoComplete({ ...slot, ink: ["c", "", ""] }), false);
 });
 
 test("ink spark cooldown shrinks as the skill is upgraded", () => {
