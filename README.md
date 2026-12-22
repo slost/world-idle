@@ -1,4 +1,4 @@
-# Wordmint
+# World Idle
 
 Co-op incremental Wordle. Players share a password, each crack their own boards, and spend coins in a shared vault.
 
