@@ -22,11 +22,9 @@ Solo play does not need a network connection.
 
 ## GitHub Pages
 
-This is a static site. After the repository is public:
+This is a static site. Pushes to `main` deploy through GitHub Actions.
 
-1. Push `main`.
-2. In **Settings → Pages**, set the source to **GitHub Actions** or deploy from the `main` branch root.
-3. Open `https://<user>.github.io/<repo>/`.
+Open `https://slost.github.io/world-idle/`.
 
 Relative paths are used so the game works from a project Pages URL.
 
