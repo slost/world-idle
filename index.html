@@ -40,10 +40,17 @@
 			</div>
 			<p id="lobby-error" class="error" role="status"></p>
 			<ul class="rules">
-				<li>Each player gets their own board. Coins and upgrades are shared.</li>
+				<li>The team shares word slots. Start with one word, then buy more to split the work.</li>
 				<li>Words start at 3 letters. Longer Lexicon randomly deals 4, 5, and 6.</li>
-				<li>The invite link keeps the password in the URL hash.</li>
+				<li>Thai typing is converted to English letters. The invite link keeps the password in the URL hash.</li>
 			</ul>
+			<div id="save-choice" class="save-choice" hidden>
+				<p id="save-choice-text">A save exists for this room.</p>
+				<div class="lobby-actions">
+					<button type="button" id="continue-save" class="primary">Continue</button>
+					<button type="button" id="fresh-save">Start fresh</button>
+				</div>
+			</div>
 		</form>
 	</main>
 
@@ -72,6 +79,8 @@
 				<div id="roster-list" class="roster-list"></div>
 			</aside>
 			<section class="play card">
+				<div id="slot-bar" class="slot-bar" aria-label="Word slots"></div>
+				<p id="slot-players" class="slot-players"></p>
 				<div class="play-head">
 					<p id="word-meta">3 letters</p>
 					<p id="message" class="message"></p>
@@ -83,6 +92,7 @@
 				<p id="glass-line" class="meta"></p>
 				<p id="hint-line" class="meta"></p>
 				<div class="play-tools">
+					<button type="button" id="spark-btn" hidden>Ink spark</button>
 					<button type="button" id="crow-btn" hidden>Ask the crow</button>
 					<button type="button" id="use-hint" hidden>Use suggestion</button>
 					<button type="button" id="undo-btn" hidden>Second draft</button>
@@ -110,23 +120,23 @@
 					</div>
 					<div id="shop" class="shop"></div>
 				</section>
+				<section class="card table-dock">
+					<div class="table-grid">
+						<div>
+							<h2>Table</h2>
+							<ul id="log" class="log"></ul>
+						</div>
+						<div class="chat">
+							<h2>Chat</h2>
+							<div id="chat-log" class="chat-log" aria-live="polite"></div>
+							<form id="chat-form" class="chat-form">
+								<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
+								<button type="submit" class="primary">Send</button>
+							</form>
+						</div>
+					</div>
+				</section>
 			</aside>
-		</section>
-		<section class="card table-dock">
-			<div class="table-grid">
-				<div>
-					<h2>Table</h2>
-					<ul id="log" class="log"></ul>
-				</div>
-				<div class="chat">
-					<h2>Chat</h2>
-					<div id="chat-log" class="chat-log" aria-live="polite"></div>
-					<form id="chat-form" class="chat-form">
-						<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
-						<button type="submit" class="primary">Send</button>
-					</form>
-				</div>
-			</div>
 		</section>
 		<div id="guess-popups" class="guess-popups" aria-live="polite"></div>
 		<div id="toast" class="toast" hidden></div>

@@ -12,7 +12,11 @@ import {
 	nextWordDelayMs,
 	scrapPay,
 	shelfCount,
+	slotCount,
+	sparkCooldownMs,
 } from "../js/economy.js";
+import { latinLetterFromKey } from "../js/thai.js";
+import { rememberSlot, sanitizeSlots, slotCount as slotsFromHelper } from "../js/slots.js";
 import { fitsHistory } from "../js/wordle.js";
 import { cleanChat } from "../js/net.js";
 import { roomIdForPassword } from "../js/net.js";
@@ -49,8 +53,9 @@ test("payday and longer words increase solve pay", () => {
 test("buying an upgrade spends coins and raises the level", () => {
 	const vault = defaultVault();
 	vault.coins = 1000;
-	vault.lifetime = 40;
+	vault.upgrades.lexicon = 4;
 	const cost = upgradeCost("scribe", 0);
+	assert.equal(upgradeUnlocked(vault, "scribe"), true);
 	const result = buyUpgrade(vault, "scribe");
 	assert.equal(result.ok, true);
 	assert.equal(result.vault.upgrades.scribe, 1);
@@ -60,12 +65,15 @@ test("buying an upgrade spends coins and raises the level", () => {
 test("the shop starts with a few upgrades and lexicon prices jump", () => {
 	const vault = defaultVault();
 	assert.equal(upgradeUnlocked(vault, "lexicon"), true);
-	assert.equal(upgradeUnlocked(vault, "latch"), true);
+	assert.equal(upgradeUnlocked(vault, "slots"), true);
+	assert.equal(upgradeUnlocked(vault, "latch"), false);
 	assert.equal(upgradeUnlocked(vault, "scribe"), false);
 	assert.equal(upgradeUnlocked(vault, "scrap"), false);
-	vault.lifetime = 15;
-	assert.equal(upgradeUnlocked(vault, "scrap"), true);
-	assert.equal(upgradeUnlocked(vault, "strict"), true);
+	vault.upgrades.lexicon = 1;
+	assert.equal(upgradeUnlocked(vault, "payday"), true);
+	assert.equal(upgradeUnlocked(vault, "latch"), false);
+	vault.upgrades.slots = 1;
+	assert.equal(upgradeUnlocked(vault, "latch"), true);
 	const first = upgradeCost("lexicon", 0);
 	const second = upgradeCost("lexicon", 1);
 	const third = upgradeCost("lexicon", 2);
@@ -101,11 +109,13 @@ test("strict guesses must keep earlier clue marks", () => {
 
 test("a solve report adds coins and a miss resets the streak", () => {
 	let vault = defaultVault();
-	vault = applySolve(vault, { name: "Mina", word: "cat", length: 3, guessesUsed: 2, won: true }).vault;
+	vault = applySolve(vault, { playerId: "mina", name: "Mina", word: "cat", length: 3, guessesUsed: 2, won: true }).vault;
 	assert.ok(vault.coins > 0);
 	assert.equal(vault.streak, 1);
-	vault = applySolve(vault, { name: "Mina", word: "dog", length: 3, guessesUsed: 6, won: false }).vault;
+	assert.equal(vault.credits.mina.solves, 1);
+	vault = applySolve(vault, { playerId: "mina", name: "Mina", word: "dog", length: 3, guessesUsed: 6, won: false }).vault;
 	assert.equal(vault.streak, 0);
+	assert.equal(vault.credits.mina.solves, 1);
 });
 
 test("lexicon level 0 always deals 3-letter words", () => {
@@ -126,6 +136,50 @@ test("roster helpers keep guess popups to plain words and new sequences", () => 
 	assert.equal(guessAdvanced(1, 1), false);
 	assert.equal(guessAdvanced(1, 2), true);
 	assert.equal(avatarHue("mina"), avatarHue("mina"));
+});
+
+test("shared slots start at one and grow with the upgrade", () => {
+	const vault = defaultVault();
+	assert.equal(slotCount(vault), 1);
+	assert.equal(slotsFromHelper(vault), 1);
+	vault.upgrades.slots = 2;
+	assert.equal(slotCount(vault), 3);
+	const slots = sanitizeSlots([], vault);
+	assert.equal(slots.length, 3);
+	assert.equal(slots[0].status, "play");
+	assert.ok(slots[1].answer.length >= 3);
+});
+
+test("a finished slot keeps shelf history and drops it when the shelf is one", () => {
+	const vault = defaultVault();
+	const slot = {
+		status: "won",
+		length: 3,
+		golden: false,
+		guesses: [{ word: "cat", marks: ["correct", "correct", "correct"] }],
+		history: [],
+	};
+	assert.deepEqual(rememberSlot(slot, vault).history, []);
+	vault.upgrades.shelf = 2;
+	assert.equal(rememberSlot(slot, vault).history.length, 1);
+});
+
+test("ink spark cooldown shrinks as the skill is upgraded", () => {
+	const vault = defaultVault();
+	assert.equal(sparkCooldownMs(vault), 0);
+	vault.upgrades.spark = 1;
+	assert.equal(sparkCooldownMs(vault), 14000);
+	vault.upgrades.spark = 6;
+	assert.equal(sparkCooldownMs(vault), 4000);
+});
+
+test("thai kedmanee keys convert to english letters", () => {
+	assert.equal(latinLetterFromKey({ key: "a", code: "KeyA" }), "a");
+	assert.equal(latinLetterFromKey({ key: "ฟ", code: "KeyA" }), "a");
+	assert.equal(latinLetterFromKey({ key: "ห", code: "KeyS" }), "s");
+	assert.equal(latinLetterFromKey({ key: "ก", code: "KeyD" }), "d");
+	assert.equal(latinLetterFromKey({ key: "Process", code: "KeyC" }), "c");
+	assert.equal(latinLetterFromKey({ key: "Enter", code: "Enter" }), "");
 });
 
 test("the same password maps to the same room id", async () => {

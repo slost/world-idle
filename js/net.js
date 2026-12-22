@@ -53,6 +53,7 @@ export async function connectRoom({ password, name }) {
 		status: "play",
 		streak: 0,
 		max: 6,
+		slot: 0,
 	});
 	profile.set({
 		name: cleanName(name),
@@ -65,8 +66,10 @@ export async function connectRoom({ password, name }) {
 		status: "play",
 		streak: 0,
 		max: 6,
+		slot: 0,
 	});
 	const vaultState = room.makeState("vault", null);
+	const slotState = room.makeState("slots", null);
 	const solveAction = room.makeAction("solve");
 	const buyAction = room.makeAction("buy");
 	const prestigeAction = room.makeAction("prestige");
@@ -74,6 +77,9 @@ export async function connectRoom({ password, name }) {
 	const vaultPull = room.makeAction("vaultpull");
 	const scrapAction = room.makeAction("scrap");
 	const chatAction = room.makeAction("chat");
+	const guessAction = room.makeAction("guess");
+	const sparkAction = room.makeAction("spark");
+	const undoAction = room.makeAction("undo");
 	return {
 		room,
 		roomId,
@@ -81,6 +87,7 @@ export async function connectRoom({ password, name }) {
 		peerId: self.peerId,
 		profile,
 		vaultState,
+		slotState,
 		solveAction,
 		buyAction,
 		prestigeAction,
@@ -88,6 +95,9 @@ export async function connectRoom({ password, name }) {
 		vaultPull,
 		scrapAction,
 		chatAction,
+		guessAction,
+		sparkAction,
+		undoAction,
 	};
 }
 

@@ -1,0 +1,63 @@
+const KEDMANEE = {
+	"ๅ": "q",
+	"/": "q",
+	"ๆ": "q",
+	"ไ": "w",
+	"ำ": "e",
+	"พ": "r",
+	"ะ": "t",
+	"ั": "y",
+	"ี": "u",
+	"ร": "i",
+	"น": "o",
+	"ย": "p",
+	"ฟ": "a",
+	"ห": "s",
+	"ก": "d",
+	"ด": "f",
+	"เ": "g",
+	"้": "h",
+	"่": "j",
+	"า": "k",
+	"ส": "l",
+	"ผ": "z",
+	"ป": "x",
+	"แ": "c",
+	"อ": "v",
+	"ิ": "b",
+	"ื": "n",
+	"ท": "m",
+	"ฤ": "q",
+	"๑": "w",
+	"๒": "e",
+	"๓": "r",
+	"๔": "t",
+	"๕": "y",
+	"๖": "u",
+	"๗": "i",
+	"๘": "o",
+	"๙": "p",
+	"๐": "o",
+	"ฎ": "a",
+	"ฑ": "s",
+	"ธ": "f",
+	"ณ": "g",
+	"ฯ": "h",
+	"ญ": "j",
+	"ษ": "k",
+	"ศ": "l",
+	"ฉ": "c",
+	"ฮ": "v",
+	"ฺ": "b",
+	"์": "n",
+	"?": "m",
+};
+
+export function latinLetterFromKey(event) {
+	const key = String(event?.key || "");
+	if (/^[a-zA-Z]$/.test(key)) return key.toLowerCase();
+	if (KEDMANEE[key]) return KEDMANEE[key];
+	const code = String(event?.code || "");
+	if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
+	return "";
+}
