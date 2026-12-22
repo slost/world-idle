@@ -9,14 +9,14 @@
 	--gold: #c9842a;
 	--green: #2f9d62;
 	--yellow: #d4a017;
-	--absent: #9a3412;
-	--absent-ink: #fff7ed;
-	--absent-line: #7c2d12;
+	--absent: #d32f2f;
+	--absent-ink: #ffffff;
+	--absent-line: #b71c1c;
 	--danger: #c2473d;
 	--stat: #eef3f5;
 	--key: #e7eef1;
-	--key-absent: #9a3412;
-	--key-absent-ink: #fff7ed;
+	--key-absent: #d32f2f;
+	--key-absent-ink: #ffffff;
 	--cell-line: #c5d0d6;
 	--shadow: 0 10px 28px rgba(28, 40, 48, 0.08);
 	color-scheme: light;
@@ -32,14 +32,14 @@ html[data-theme="dark"] {
 	--gold: #e0b15a;
 	--green: #3cb371;
 	--yellow: #e0b13a;
-	--absent: #fb923c;
-	--absent-ink: #431407;
-	--absent-line: #fdba74;
+	--absent: #ef5350;
+	--absent-ink: #ffffff;
+	--absent-line: #ff8a80;
 	--danger: #ff8d82;
 	--stat: #243038;
 	--key: #2a363e;
-	--key-absent: #fb923c;
-	--key-absent-ink: #431407;
+	--key-absent: #ef5350;
+	--key-absent-ink: #ffffff;
 	--cell-line: #4a5c66;
 	--shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 	color-scheme: dark;
@@ -211,16 +211,23 @@ input {
 .save-choice p { margin: 0; color: var(--ink-soft); text-align: center; }
 .stats-body { display: grid; gap: 0.35rem; color: var(--ink-soft); font-size: 0.9rem; }
 .stats-body strong { color: var(--ink); }
-.room-plus {
-	margin-top: auto;
-	width: 2.2rem;
-	height: 2.2rem;
-	padding: 0;
-	border-radius: 50%;
-	font-size: 1.3rem;
-	font-weight: 800;
-	align-self: center;
+.invite-avatar {
+	background: var(--accent);
+	font-size: 1.25rem;
+	line-height: 1;
 }
+.stats-flyout {
+	position: fixed;
+	z-index: 11;
+	width: min(16.5rem, calc(100vw - 1rem));
+}
+.stats-card {
+	width: 100%;
+	display: grid;
+	gap: 0.45rem;
+	padding: 0.7rem;
+}
+.stats-card h2 { font-size: 1rem; }
 .table-head {
 	display: flex;
 	justify-content: space-between;
@@ -314,7 +321,7 @@ input {
 .message { max-width: 100%; }
 .side {
 	display: grid;
-	grid-template-rows: minmax(0, 1.25fr) minmax(8.6rem, 0.85fr);
+	grid-template-rows: minmax(0, 1fr) minmax(12.4rem, 0.78fr);
 	gap: 0.5rem;
 	min-height: 0;
 	overflow: hidden;
@@ -394,8 +401,6 @@ input {
 	background: var(--absent);
 	border-color: var(--absent-line);
 	color: var(--absent-ink);
-	text-decoration: line-through;
-	text-decoration-thickness: 2px;
 }
 .shake { animation: shake 0.35s linear; }
 @keyframes shake {
@@ -421,7 +426,6 @@ input {
 	background: var(--key-absent);
 	color: var(--key-absent-ink);
 	border-color: var(--key-absent);
-	text-decoration: line-through;
 }
 
 .people, .log, .shop { display: grid; gap: 0.4rem; }
@@ -438,13 +442,20 @@ input {
 .upgrade .effect { color: var(--accent); font-size: 0.8rem; }
 .upgrade button { padding: 0.35rem 0.6rem; }
 .shop { overflow: auto; min-height: 0; flex: 1; padding-right: 0.15rem; }
-.table-dock { min-height: 0; overflow: hidden; padding: 0.4rem 0.7rem; }
+.table-dock {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	overflow: hidden;
+	padding: 0.4rem 0.7rem;
+}
+.table-head { flex: none; }
 .table-grid {
 	display: grid;
 	grid-template-columns: 1fr;
 	grid-template-rows: auto minmax(0, 1fr);
 	gap: 0.35rem;
-	height: 100%;
+	flex: 1 1 auto;
 	min-height: 0;
 }
 .table-grid h2 { font-size: 0.92rem; }
@@ -452,7 +463,7 @@ input {
 	margin: 0.3rem 0 0;
 	padding-left: 1.1rem;
 	color: var(--ink-soft);
-	max-height: 5.2rem;
+	max-height: 3.4rem;
 	overflow: auto;
 	font-size: 0.82rem;
 }
@@ -466,7 +477,7 @@ input {
 	font-size: 0.82rem;
 	color: var(--ink-soft);
 }
-.chat-form { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; margin-top: 0.3rem; }
+.chat-form { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; margin-top: 0.3rem; flex: none; }
 .chat-form input { padding: 0.4rem 0.55rem; }
 .toast {
 	position: fixed;
@@ -508,7 +519,6 @@ input {
 .pop-cell.absent {
 	background: var(--absent);
 	color: var(--absent-ink);
-	text-decoration: line-through;
 }
 @keyframes pop-float {
 	0% { opacity: 0; transform: translate(0, -40%) scale(0.92); }
@@ -531,7 +541,7 @@ input {
 		gap: 0.35rem;
 	}
 	.roster { grid-row: 1 / 3; padding: 0.4rem 0.2rem; }
-	.side { grid-column: 2; grid-template-rows: minmax(8.4rem, 1fr) 6.2rem; }
+	.side { grid-column: 2; grid-template-rows: minmax(7.2rem, 1fr) 8.4rem; }
 	.table-grid { grid-template-columns: 1fr; }
 	.table-grid > div:first-child { display: none; }
 	.shop-head { gap: 0.3rem; }
@@ -559,7 +569,7 @@ input {
 	.stats div { padding: 0.12rem 0.35rem; }
 	.stats strong { font-size: 0.92rem; }
 	.layout { grid-template-rows: minmax(0, 1fr) 13.6rem; }
-	.side { grid-template-rows: minmax(6.8rem, 1fr) 5.4rem; }
+	.side { grid-template-rows: minmax(5.8rem, 1fr) 7.4rem; }
 	.shop-head h2 { display: none; }
 	.board-scroll { min-height: 7.4rem; }
 	.krow button { padding: 0.18rem 0.08rem; }

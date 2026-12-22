@@ -1114,6 +1114,22 @@ function showPlayerStats(userId) {
 		<p>Upgrades bought: <strong>${escapeHtml(buys)}</strong></p>
 	`;
 	$("stats-pop").hidden = false;
+	placeStats(userId);
+}
+
+function placeStats(userId) {
+	const icon = document.querySelector(`[data-user="${CSS.escape(userId)}"]`);
+	const pop = $("stats-pop");
+	if (!icon || !pop) return;
+	const rect = icon.getBoundingClientRect();
+	const width = pop.offsetWidth || 240;
+	const height = pop.offsetHeight || 180;
+	let left = rect.right + 8;
+	if (left + width > window.innerWidth - 8) left = Math.max(8, rect.left - width - 8);
+	let top = rect.top;
+	if (top + height > window.innerHeight - 8) top = Math.max(8, window.innerHeight - height - 8);
+	pop.style.left = `${Math.round(left)}px`;
+	pop.style.top = `${Math.round(top)}px`;
 }
 
 function occupantsFor(slotIndex) {
@@ -1390,6 +1406,23 @@ function renderRoster() {
 		button.append(avatar, name, meta);
 		root.appendChild(button);
 	}
+	const invite = document.createElement("button");
+	invite.type = "button";
+	invite.className = "roster-icon";
+	invite.id = "copy-invite-room";
+	invite.title = "Copy invite link";
+	invite.setAttribute("aria-label", "Copy invite link");
+	const inviteAvatar = document.createElement("span");
+	inviteAvatar.className = "avatar invite-avatar";
+	inviteAvatar.textContent = "+";
+	const inviteName = document.createElement("span");
+	inviteName.className = "roster-name";
+	inviteName.textContent = "Invite";
+	const inviteMeta = document.createElement("span");
+	inviteMeta.className = "roster-meta";
+	inviteMeta.textContent = "copy link";
+	invite.append(inviteAvatar, inviteName, inviteMeta);
+	root.appendChild(invite);
 }
 
 function pushChat(name, text) {
@@ -1529,7 +1562,9 @@ function bind() {
 	$("next-word").addEventListener("click", pressEnter);
 	$("prestige-btn").addEventListener("click", prestige);
 	$("copy-invite").addEventListener("click", copyInvite);
-	$("copy-invite-room").addEventListener("click", copyInvite);
+	$("roster-list").addEventListener("click", (event) => {
+		if (event.target.closest("#copy-invite-room")) copyInvite();
+	});
 	$("keyboard").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-key]");
 		if (!button) return;
@@ -1545,7 +1580,17 @@ function bind() {
 	$("roster-list").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-user]");
 		if (!button) return;
+		if (!$("stats-pop").hidden && $("stats-pop").dataset.user === button.dataset.user) {
+			$("stats-pop").hidden = true;
+			return;
+		}
+		$("stats-pop").dataset.user = button.dataset.user;
 		showPlayerStats(button.dataset.user);
+	});
+	document.addEventListener("click", (event) => {
+		if ($("stats-pop").hidden) return;
+		if (event.target.closest("#stats-pop") || event.target.closest("[data-user]")) return;
+		$("stats-pop").hidden = true;
 	});
 	window.addEventListener("keydown", onKey);
 	setInterval(() => {
