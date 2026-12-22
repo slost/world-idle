@@ -10,9 +10,18 @@
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 	<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet" />
 	<link rel="stylesheet" href="./css/game.css" />
+	<script>
+		try {
+			const saved = localStorage.getItem("wordmint:theme");
+			document.documentElement.dataset.theme = saved === "dark" ? "dark" : "light";
+		} catch {
+			document.documentElement.dataset.theme = "light";
+		}
+	</script>
 </head>
 <body>
 	<main id="lobby" class="lobby">
+		<button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
 		<section class="hero">
 			<p class="eyebrow">Co-op incremental</p>
 			<h1>Wordmint</h1>
@@ -51,6 +60,7 @@
 				<div><span>Prestige</span><strong id="prestige-count">0</strong></div>
 			</div>
 			<div class="top-actions">
+				<button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
 				<button type="button" id="copy-invite">Copy invite</button>
 				<button type="button" id="leave-btn">Leave</button>
 			</div>
@@ -66,7 +76,9 @@
 					<p id="word-meta">3 letters</p>
 					<p id="message" class="message"></p>
 				</div>
-				<div id="board" class="board" aria-live="polite"></div>
+				<div id="board-scroll" class="board-scroll">
+					<div id="board" class="board" aria-live="polite"></div>
+				</div>
 				<p id="vowel-line" class="meta"></p>
 				<p id="glass-line" class="meta"></p>
 				<p id="hint-line" class="meta"></p>
@@ -91,10 +103,6 @@
 			</section>
 
 			<aside class="side">
-				<section class="card log-card">
-					<h2>Table</h2>
-					<ul id="log" class="log"></ul>
-				</section>
 				<section class="card shop-card">
 					<div class="shop-head">
 						<h2>Vault shop</h2>
@@ -103,6 +111,22 @@
 					<div id="shop" class="shop"></div>
 				</section>
 			</aside>
+		</section>
+		<section class="card table-dock">
+			<div class="table-grid">
+				<div>
+					<h2>Table</h2>
+					<ul id="log" class="log"></ul>
+				</div>
+				<div class="chat">
+					<h2>Chat</h2>
+					<div id="chat-log" class="chat-log" aria-live="polite"></div>
+					<form id="chat-form" class="chat-form">
+						<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
+						<button type="submit" class="primary">Send</button>
+					</form>
+				</div>
+			</div>
 		</section>
 		<div id="guess-popups" class="guess-popups" aria-live="polite"></div>
 		<div id="toast" class="toast" hidden></div>

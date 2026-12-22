@@ -8,7 +8,13 @@ import {
 	rollLength,
 	solvePay,
 	upgradeCost,
+	upgradeUnlocked,
+	nextWordDelayMs,
+	scrapPay,
+	shelfCount,
 } from "../js/economy.js";
+import { fitsHistory } from "../js/wordle.js";
+import { cleanChat } from "../js/net.js";
 import { roomIdForPassword } from "../js/net.js";
 import { avatarHue, cleanGuessWord, cleanPattern, guessAdvanced, initials } from "../js/roster.js";
 
@@ -43,11 +49,54 @@ test("payday and longer words increase solve pay", () => {
 test("buying an upgrade spends coins and raises the level", () => {
 	const vault = defaultVault();
 	vault.coins = 1000;
+	vault.lifetime = 40;
 	const cost = upgradeCost("scribe", 0);
 	const result = buyUpgrade(vault, "scribe");
 	assert.equal(result.ok, true);
 	assert.equal(result.vault.upgrades.scribe, 1);
 	assert.equal(result.vault.coins, 1000 - cost);
+});
+
+test("the shop starts with a few upgrades and lexicon prices jump", () => {
+	const vault = defaultVault();
+	assert.equal(upgradeUnlocked(vault, "lexicon"), true);
+	assert.equal(upgradeUnlocked(vault, "latch"), true);
+	assert.equal(upgradeUnlocked(vault, "scribe"), false);
+	assert.equal(upgradeUnlocked(vault, "scrap"), false);
+	vault.lifetime = 15;
+	assert.equal(upgradeUnlocked(vault, "scrap"), true);
+	assert.equal(upgradeUnlocked(vault, "strict"), true);
+	const first = upgradeCost("lexicon", 0);
+	const second = upgradeCost("lexicon", 1);
+	const third = upgradeCost("lexicon", 2);
+	assert.ok(second > first * 2);
+	assert.ok(third > second * 2);
+});
+
+test("scrap pay stays small and grows with the upgrade", () => {
+	const vault = defaultVault();
+	assert.equal(scrapPay(vault, 3), 0);
+	vault.upgrades.scrap = 1;
+	assert.equal(scrapPay(vault, 3), 1);
+	vault.upgrades.scrap = 4;
+	assert.ok(scrapPay(vault, 3) > scrapPay({ ...vault, upgrades: { ...vault.upgrades, scrap: 1 } }, 3));
+});
+
+test("next words wait between 3 and 5 seconds", () => {
+	const vault = defaultVault();
+	assert.equal(nextWordDelayMs(vault), 4000);
+	vault.upgrades.quick = 5;
+	assert.equal(nextWordDelayMs(vault), 3000);
+	assert.equal(shelfCount(vault), 1);
+	vault.upgrades.shelf = 2;
+	assert.equal(shelfCount(vault), 3);
+});
+
+test("strict guesses must keep earlier clue marks", () => {
+	const history = [{ word: "cat", marks: scoreGuess("cat", "car") }];
+	assert.equal(fitsHistory("car", history), true);
+	assert.equal(fitsHistory("dog", history), false);
+	assert.equal(cleanChat("  hi   there  "), "hi there");
 });
 
 test("a solve report adds coins and a miss resets the streak", () => {

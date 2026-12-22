@@ -2,12 +2,31 @@ export const LENGTH_PAY = { 3: 10, 4: 22, 5: 48, 6: 110 };
 
 export const UPGRADES = [
 	{
+		id: "lexicon",
+		name: "Longer Lexicon",
+		desc: "Randomly deal longer words. Longer words pay more.",
+		max: 6,
+		base: 25,
+		growth: 3.15,
+		unlock: { lifetime: 0 },
+	},
+	{
 		id: "payday",
 		name: "Heavier Purse",
 		desc: "Each solve pays more coins.",
 		max: 20,
 		base: 15,
 		growth: 1.42,
+		unlock: { lifetime: 0 },
+	},
+	{
+		id: "latch",
+		name: "Green Latch",
+		desc: "Correct letters stay locked on the next guess.",
+		max: 1,
+		base: 20,
+		growth: 1,
+		unlock: { lifetime: 0 },
 	},
 	{
 		id: "scribe",
@@ -16,6 +35,7 @@ export const UPGRADES = [
 		max: 8,
 		base: 25,
 		growth: 1.55,
+		unlock: { lifetime: 40 },
 	},
 	{
 		id: "crow",
@@ -24,6 +44,7 @@ export const UPGRADES = [
 		max: 6,
 		base: 40,
 		growth: 1.58,
+		unlock: { lifetime: 90 },
 	},
 	{
 		id: "freeink",
@@ -32,14 +53,7 @@ export const UPGRADES = [
 		max: 3,
 		base: 55,
 		growth: 2.15,
-	},
-	{
-		id: "lexicon",
-		name: "Longer Lexicon",
-		desc: "Randomly deal longer words. Longer words pay more.",
-		max: 8,
-		base: 30,
-		growth: 1.68,
+		unlock: { lifetime: 40 },
 	},
 	{
 		id: "rows",
@@ -48,6 +62,7 @@ export const UPGRADES = [
 		max: 3,
 		base: 80,
 		growth: 2.35,
+		unlock: { lifetime: 140 },
 	},
 	{
 		id: "streak",
@@ -56,6 +71,7 @@ export const UPGRADES = [
 		max: 8,
 		base: 35,
 		growth: 1.5,
+		unlock: { lifetime: 140 },
 	},
 	{
 		id: "echo",
@@ -64,14 +80,16 @@ export const UPGRADES = [
 		max: 3,
 		base: 60,
 		growth: 1.9,
+		unlock: { lifetime: 220 },
 	},
 	{
 		id: "quick",
 		name: "Quick Bind",
-		desc: "The next word arrives sooner after a board ends.",
+		desc: "The next word arrives sooner, down to 3 seconds.",
 		max: 5,
 		base: 20,
 		growth: 1.48,
+		unlock: { lifetime: 220 },
 	},
 	{
 		id: "vowels",
@@ -80,6 +98,7 @@ export const UPGRADES = [
 		max: 1,
 		base: 45,
 		growth: 1,
+		unlock: { lifetime: 90 },
 	},
 	{
 		id: "mercy",
@@ -88,6 +107,7 @@ export const UPGRADES = [
 		max: 5,
 		base: 18,
 		growth: 1.5,
+		unlock: { lifetime: 220 },
 	},
 	{
 		id: "combo",
@@ -96,6 +116,7 @@ export const UPGRADES = [
 		max: 5,
 		base: 55,
 		growth: 1.55,
+		unlock: { lifetime: 320 },
 	},
 	{
 		id: "intern",
@@ -104,6 +125,7 @@ export const UPGRADES = [
 		max: 10,
 		base: 70,
 		growth: 1.48,
+		unlock: { lifetime: 480 },
 	},
 	{
 		id: "lucky",
@@ -112,6 +134,7 @@ export const UPGRADES = [
 		max: 6,
 		base: 48,
 		growth: 1.58,
+		unlock: { lifetime: 320 },
 	},
 	{
 		id: "magnet",
@@ -120,6 +143,7 @@ export const UPGRADES = [
 		max: 1,
 		base: 35,
 		growth: 1,
+		unlock: { lifetime: 90 },
 	},
 	{
 		id: "undo",
@@ -128,6 +152,7 @@ export const UPGRADES = [
 		max: 2,
 		base: 90,
 		growth: 2.4,
+		unlock: { lifetime: 320 },
 	},
 	{
 		id: "glass",
@@ -136,6 +161,7 @@ export const UPGRADES = [
 		max: 1,
 		base: 28,
 		growth: 1,
+		unlock: { lifetime: 40 },
 	},
 	{
 		id: "golden",
@@ -144,6 +170,34 @@ export const UPGRADES = [
 		max: 5,
 		base: 100,
 		growth: 1.7,
+		unlock: { lifetime: 480 },
+	},
+	{
+		id: "scrap",
+		name: "Scrap Purse",
+		desc: "Wrong letters pay a few coins. Each level raises that trickle.",
+		max: 20,
+		base: 12,
+		growth: 1.38,
+		unlock: { lifetime: 15 },
+	},
+	{
+		id: "strict",
+		name: "Strict Quill",
+		desc: "Blocks letters and guesses that contradict your clues.",
+		max: 1,
+		base: 30,
+		growth: 1,
+		unlock: { lifetime: 15 },
+	},
+	{
+		id: "shelf",
+		name: "Word Shelf",
+		desc: "Keep more finished words on the desk. The current word stays in view.",
+		max: 5,
+		base: 45,
+		growth: 1.85,
+		unlock: { lifetime: 140 },
 	},
 ];
 
@@ -183,9 +237,16 @@ export function upgradeCost(id, level) {
 	return Math.floor(spec.base * spec.growth ** level);
 }
 
-export function canBuy(vault, id) {
+export function upgradeUnlocked(vault, id) {
 	const spec = upgradeById(id);
 	if (!spec) return false;
+	if (levelOf(vault, id) > 0) return true;
+	return Number(vault?.lifetime || 0) >= Number(spec.unlock?.lifetime || 0);
+}
+
+export function canBuy(vault, id) {
+	const spec = upgradeById(id);
+	if (!spec || !upgradeUnlocked(vault, id)) return false;
 	const level = levelOf(vault, id);
 	if (level >= spec.max) return false;
 	return vault.coins >= upgradeCost(id, level);
@@ -221,7 +282,29 @@ export function crowCooldownMs(vault) {
 }
 
 export function nextWordDelayMs(vault) {
-	return Math.max(350, 1400 - levelOf(vault, "quick") * 200);
+	return Math.max(3000, 4000 - levelOf(vault, "quick") * 200);
+}
+
+export function shelfCount(vault) {
+	return 1 + levelOf(vault, "shelf");
+}
+
+export function scrapPay(vault, absentCount) {
+	const level = levelOf(vault, "scrap");
+	const absent = Math.max(0, Math.floor(Number(absentCount) || 0));
+	if (!level || !absent) return 0;
+	return Math.max(1, Math.floor(absent * level * 0.34));
+}
+
+export function applyScrap(vault, absentCount) {
+	const next = cloneVault(vault);
+	const pay = scrapPay(next, absentCount);
+	if (!pay) return { vault: next, pay: 0 };
+	next.coins += pay;
+	next.lifetime += pay;
+	next.rev += 1;
+	next.updatedAt = Date.now();
+	return { vault: next, pay };
 }
 
 export function internIntervalMs(vault) {
@@ -411,5 +494,9 @@ export function describeUpgrade(vault, id) {
 	if (id === "undo") return `${level} undo${level === 1 ? "" : "s"} per board`;
 	if (id === "glass") return level ? "remaining answers shown" : "locked";
 	if (id === "golden") return `${Math.round(goldenChance(vault) * 100)}% golden words`;
+	if (id === "latch") return level ? "correct letters lock" : "letters stay free";
+	if (id === "scrap") return level ? `${scrapPay(vault, 3)} coins from 3 wrong letters` : "locked";
+	if (id === "strict") return level ? "clue breaks are blocked" : "locked";
+	if (id === "shelf") return `${shelfCount(vault)} word${shelfCount(vault) === 1 ? "" : "s"} on the desk`;
 	return "";
 }
