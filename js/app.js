@@ -1281,11 +1281,7 @@ function renderSlots() {
 			button.className = "slot-btn";
 			button.dataset.slot = String(index);
 			if (index === state.slotIndex) button.classList.add("active");
-			const number = document.createElement("strong");
-			number.textContent = String(index + 1);
-			const badge = document.createElement("span");
-			badge.textContent = `${slot.length} letters`;
-			button.append(number, badge);
+			button.textContent = String(index + 1);
 			button.title = slot.status === "play" ? `Slot ${index + 1} · ${slot.length} letters` : `Slot ${index + 1} · waiting for the next word`;
 			root.appendChild(button);
 		});
