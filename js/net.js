@@ -48,6 +48,8 @@ export async function connectRoom({ password, name }) {
 		length: 3,
 		row: 0,
 		pattern: "",
+		word: "",
+		guessSeq: 0,
 		status: "play",
 	});
 	profile.set({
@@ -56,6 +58,8 @@ export async function connectRoom({ password, name }) {
 		length: 3,
 		row: 0,
 		pattern: "",
+		word: "",
+		guessSeq: 0,
 		status: "play",
 	});
 	const vaultState = room.makeState("vault", null);

@@ -10,6 +10,7 @@ import {
 	upgradeCost,
 } from "../js/economy.js";
 import { roomIdForPassword } from "../js/net.js";
+import { avatarHue, cleanGuessWord, cleanPattern, guessAdvanced, initials } from "../js/roster.js";
 
 test("scoreGuess marks exact, present, and duplicate letters", () => {
 	assert.deepEqual(scoreGuess("cat", "cat"), ["correct", "correct", "correct"]);
@@ -63,6 +64,19 @@ test("lexicon level 0 always deals 3-letter words", () => {
 	for (let i = 0; i < 20; i += 1) {
 		assert.equal(rollLength(vault, () => i / 20), 3);
 	}
+});
+
+test("roster helpers keep guess popups to plain words and new sequences", () => {
+	assert.equal(initials("Mina Park"), "MP");
+	assert.equal(cleanGuessWord("Cat!"), "cat");
+	assert.equal(cleanGuessWord("<b>cat</b>"), "bcatb");
+	assert.equal(cleanGuessWord("<i>"), "");
+	assert.equal(cleanPattern("cpa", 3), "cpa");
+	assert.equal(cleanPattern("cz", 3), "");
+	assert.equal(guessAdvanced(undefined, 1), false);
+	assert.equal(guessAdvanced(1, 1), false);
+	assert.equal(guessAdvanced(1, 2), true);
+	assert.equal(avatarHue("mina"), avatarHue("mina"));
 });
 
 test("the same password maps to the same room id", async () => {

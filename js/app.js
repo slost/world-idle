@@ -28,6 +28,13 @@ import {
 	cleanPassword,
 	connectRoom,
 } from "./net.js";
+import {
+	avatarHue,
+	cleanGuessWord,
+	cleanPattern,
+	guessAdvanced,
+	initials,
+} from "./roster.js";
 import { loadName, loadVault, roomKey, saveName, saveVault, soloKey } from "./storage.js";
 import {
 	filterAnswers,
@@ -60,6 +67,11 @@ const state = {
 	undoLeft: 0,
 	saveKey: soloKey(),
 	isHost: true,
+	guessSeq: 0,
+	lastGuess: null,
+	seenGuess: new Map(),
+	rosterSig: "",
+	shopSig: "",
 };
 
 function now() {
@@ -209,6 +221,7 @@ function submitGuess() {
 	const marks = scoreGuess(word, board.answer);
 	board.guesses.push({ word, marks });
 	board.current = "";
+	announceGuess(word, marks);
 	for (let i = 0; i < marks.length; i += 1) {
 		if (marks[i] === "correct") board.locked[i] = word[i];
 	}
@@ -343,9 +356,73 @@ function publishProfile() {
 		solves: state.vault.solves,
 		length: state.board.length,
 		row: state.board.guesses.length,
-		pattern: last ? last.marks.map((mark) => (mark === "correct" ? "c" : mark === "present" ? "p" : "a")).join("") : "",
+		pattern: last ? patternCode(last.marks) : "",
+		word: last ? last.word : "",
+		guessSeq: state.guessSeq,
 		status: state.board.status,
 	});
+}
+
+function patternCode(marks) {
+	return marks.map((mark) => (mark === "correct" ? "c" : mark === "present" ? "p" : "a")).join("");
+}
+
+function localUserId() {
+	return state.net ? state.net.userId : "solo";
+}
+
+function announceGuess(word, marks) {
+	const clean = cleanGuessWord(word);
+	const pattern = cleanPattern(patternCode(marks), clean.length);
+	if (!clean || !pattern) return;
+	state.guessSeq += 1;
+	state.lastGuess = { word: clean, pattern };
+	const id = localUserId();
+	state.seenGuess.set(id, state.guessSeq);
+	spawnGuessPopup(id, clean, pattern);
+}
+
+function syncRemoteGuesses() {
+	if (!state.net) return;
+	const profiles = { [state.net.userId]: state.net.profile.get(), ...state.net.profile.getAll() };
+	for (const [id, profile] of Object.entries(profiles)) {
+		if (!profile) continue;
+		const seq = Number(profile.guessSeq || 0);
+		if (!state.seenGuess.has(id)) {
+			state.seenGuess.set(id, seq);
+			continue;
+		}
+		if (!guessAdvanced(state.seenGuess.get(id), seq)) continue;
+		state.seenGuess.set(id, seq);
+		if (id === state.net.userId) continue;
+		const word = cleanGuessWord(profile.word);
+		const pattern = cleanPattern(profile.pattern, word.length);
+		if (word && pattern) spawnGuessPopup(id, word, pattern);
+	}
+}
+
+function spawnGuessPopup(userId, word, pattern) {
+	const layer = $("guess-popups");
+	const icon = document.querySelector(`[data-user="${CSS.escape(userId)}"] .avatar`);
+	if (!layer || !icon || !word) return;
+	const rect = icon.getBoundingClientRect();
+	const pop = document.createElement("div");
+	pop.className = "guess-pop";
+	const play = document.querySelector(".play")?.getBoundingClientRect();
+	const narrow = window.innerWidth <= 920;
+	const left = narrow && play ? play.left + 10 : rect.right + 8;
+	const top = narrow && play ? play.top + 22 : rect.top + rect.height / 2;
+	pop.style.left = `${Math.round(left)}px`;
+	pop.style.top = `${Math.round(top)}px`;
+	for (let i = 0; i < word.length; i += 1) {
+		const cell = document.createElement("span");
+		const mark = pattern[i] === "c" ? "correct" : pattern[i] === "p" ? "present" : "absent";
+		cell.className = `pop-cell ${mark}`;
+		cell.textContent = word[i].toUpperCase();
+		pop.appendChild(cell);
+	}
+	layer.appendChild(pop);
+	setTimeout(() => pop.remove(), 2400);
 }
 
 function applyRemoteVault(raw, context = {}) {
@@ -383,6 +460,11 @@ async function startSolo() {
 	saveName(state.name);
 	state.net = null;
 	state.isHost = true;
+	state.guessSeq = 0;
+	state.lastGuess = null;
+	state.seenGuess = new Map();
+	state.rosterSig = "";
+	state.shopSig = "";
 	state.saveKey = soloKey();
 	state.vault = loadVault(state.saveKey);
 	state.internAt = now() + (internIntervalMs(state.vault) || 0);
@@ -406,6 +488,11 @@ async function startRoom() {
 		const net = await connectRoom({ password, name });
 		state.net = net;
 		state.mode = "play";
+		state.guessSeq = 0;
+		state.lastGuess = null;
+		state.seenGuess = new Map();
+		state.rosterSig = "";
+		state.shopSig = "";
 		state.saveKey = roomKey(net.roomId);
 		const local = loadVault(state.saveKey);
 		state.vault = local;
@@ -449,7 +536,10 @@ async function startRoom() {
 				setToast("Team echo revealed a letter.");
 			}
 		});
-		net.profile.onChange(() => render(), { replay: true });
+		net.profile.onChange(() => {
+			syncRemoteGuesses();
+			render();
+		}, { replay: true });
 		net.vaultPull.onMessage((payload) => {
 			if (!state.isHost || !payload?.want) return;
 			publishVault();
@@ -486,14 +576,18 @@ async function startRoom() {
 function showPlay() {
 	$("lobby").hidden = true;
 	$("game").hidden = false;
+	document.body.classList.add("in-game");
 }
 
 function leaveToLobby() {
 	if (state.net) state.net.room.leave();
 	state.net = null;
 	state.mode = "lobby";
+	state.seenGuess = new Map();
+	$("guess-popups").replaceChildren();
 	$("game").hidden = true;
 	$("lobby").hidden = false;
+	document.body.classList.remove("in-game");
 	$("join-room").disabled = false;
 }
 
@@ -535,7 +629,7 @@ function render() {
 	renderBoard();
 	renderKeyboard();
 	renderShop();
-	renderPeople();
+	renderRoster();
 	renderLog();
 	$("message").textContent = state.message;
 	$("hint-line").textContent = state.hint ? `Crow: ${state.hint}` : "";
@@ -604,6 +698,15 @@ function renderKeyboard() {
 
 function renderShop() {
 	const root = $("shop");
+	const signature = [
+		state.vault.coins,
+		state.vault.lifetime,
+		state.vault.prestige,
+		...UPGRADES.map((spec) => levelOf(state.vault, spec.id)),
+	].join("|");
+	if (signature === state.shopSig && root.childElementCount) return;
+	state.shopSig = signature;
+	const scroll = root.scrollTop;
 	root.innerHTML = "";
 	for (const spec of UPGRADES) {
 		const level = levelOf(state.vault, spec.id);
@@ -624,11 +727,10 @@ function renderShop() {
 		`;
 		root.appendChild(card);
 	}
+	root.scrollTop = scroll;
 }
 
-function renderPeople() {
-	const root = $("people");
-	root.innerHTML = "";
+function rosterEntries() {
 	const entries = [];
 	if (state.net) {
 		entries.push({
@@ -642,20 +744,50 @@ function renderPeople() {
 			entries.push({ id, ...profile, self: false });
 		}
 	} else {
-		entries.push({ id: "solo", name: state.name, self: true, pattern: "", status: state.board?.status || "play" });
+		entries.push({
+			id: "solo",
+			name: state.name,
+			self: true,
+			pattern: state.lastGuess?.pattern || "",
+			word: state.lastGuess?.word || "",
+			status: state.board?.status || "play",
+		});
 	}
-	for (const person of entries) {
-		const item = document.createElement("div");
-		item.className = "person";
-		const host = state.net && electHostId(state.net, state.vault) === person.id ? " · host" : "";
-		item.innerHTML = `<strong>${escapeHtml(person.name || "Guest")}${person.self ? " · you" : ""}${host}</strong>
-			<span>${person.status || "play"} ${person.pattern ? patternGlyphs(person.pattern) : ""}</span>`;
-		root.appendChild(item);
-	}
+	return entries;
 }
 
-function patternGlyphs(pattern) {
-	return [...pattern].map((ch) => (ch === "c" ? "🟩" : ch === "p" ? "🟨" : "⬛")).join("");
+function renderRoster() {
+	syncRemoteGuesses();
+	const root = $("roster-list");
+	const entries = rosterEntries();
+	const signature = entries.map((person) => {
+		const host = state.net && electHostId(state.net, state.vault) === person.id ? "h" : "";
+		return [person.id, person.name, person.self ? "1" : "0", host, person.status || "play", person.word || "", person.pattern || ""].join(":");
+	}).join("|");
+	if (signature === state.rosterSig && root.childElementCount) return;
+	state.rosterSig = signature;
+	root.replaceChildren();
+	for (const person of entries) {
+		const button = document.createElement("button");
+		button.type = "button";
+		button.className = "roster-icon";
+		button.dataset.user = person.id;
+		const host = state.net && electHostId(state.net, state.vault) === person.id;
+		const label = `${person.name || "Guest"}${person.self ? " · you" : ""}${host ? " · host" : ""}`;
+		button.title = person.word ? `${label}: ${String(person.word).toUpperCase()}` : label;
+		button.style.setProperty("--hue", String(avatarHue(person.id)));
+		const avatar = document.createElement("span");
+		avatar.className = "avatar";
+		avatar.textContent = initials(person.name);
+		const name = document.createElement("span");
+		name.className = "roster-name";
+		name.textContent = person.name || "Guest";
+		const meta = document.createElement("span");
+		meta.className = "roster-meta";
+		meta.textContent = person.self ? "you" : host ? "host" : person.status || "play";
+		button.append(avatar, name, meta);
+		root.appendChild(button);
+	}
 }
 
 function renderLog() {
@@ -717,6 +849,14 @@ function bind() {
 	$("shop").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-buy]");
 		if (button) buy(button.dataset.buy);
+	});
+	$("roster-list").addEventListener("click", (event) => {
+		const button = event.target.closest("[data-user]");
+		if (!button) return;
+		const person = rosterEntries().find((entry) => entry.id === button.dataset.user);
+		const word = cleanGuessWord(person?.word);
+		const pattern = cleanPattern(person?.pattern, word.length);
+		if (word && pattern) spawnGuessPopup(person.id, word, pattern);
 	});
 	window.addEventListener("keydown", onKey);
 	setInterval(() => {
