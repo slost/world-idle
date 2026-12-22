@@ -63,13 +63,31 @@ export function filterAnswers(length, history) {
 	);
 }
 
+const ABBREVIATIONS = new Set([
+	"pst", "lcd", "gps", "lbs", "mph", "cst", "hrs", "rpm", "mhz", "mrs", "msg",
+	"std", "pts", "fwd", "str", "ppm", "pct", "mpg", "bbs", "blvd", "ctrl",
+]);
+
+export function isAbbreviation(word) {
+	const clean = normalizeWord(word);
+	if (ABBREVIATIONS.has(clean)) return true;
+	return clean.length <= 4 && clean.length >= 3 && !/[aeiouy]/.test(clean);
+}
+
 export function pickAnswer(length, rng = Math.random, avoid = []) {
 	const pool = answersFor(length);
 	if (!pool.length) throw new Error(`No answers for length ${length}.`);
 	const blocked = new Set(avoid);
 	const fresh = pool.filter((word) => !blocked.has(word));
 	const list = fresh.length ? fresh : pool;
-	return list[Math.floor(rng() * list.length)];
+	const weights = list.map((word) => (isAbbreviation(word) ? 0.12 : 1));
+	const total = weights.reduce((sum, weight) => sum + weight, 0);
+	let ticket = rng() * total;
+	for (let i = 0; i < list.length; i += 1) {
+		ticket -= weights[i];
+		if (ticket <= 0) return list[i];
+	}
+	return list[list.length - 1];
 }
 
 export function suggestAnswer(length, history, rng = Math.random) {

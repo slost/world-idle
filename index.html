@@ -21,7 +21,7 @@
 </head>
 <body>
 	<main id="lobby" class="lobby">
-		<button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
+		<button type="button" class="theme-toggle" data-theme-toggle aria-label="Turn lights off" title="Turn lights off"></button>
 		<section class="hero">
 			<p class="eyebrow">Co-op incremental</p>
 			<h1>World Idle</h1>
@@ -40,8 +40,8 @@
 			</div>
 			<p id="lobby-error" class="error" role="status"></p>
 			<ul class="rules">
-				<li>The team shares word slots. Start with one word, then buy more to split the work.</li>
-				<li>Words start at 3 letters. Longer Lexicon randomly deals 4, 5, and 6.</li>
+				<li>The team shares letter slots. Slot 1 is 3 letters. Buying a slot opens 4, then 5, then 6.</li>
+				<li>Each word lasts about a minute. Team upgrades and a personal skill can add time.</li>
 				<li>Thai typing is converted to English letters. The invite link keeps the password in the URL hash.</li>
 			</ul>
 		</form>
@@ -69,8 +69,7 @@
 				<div><span>Prestige</span><strong id="prestige-count">0</strong></div>
 			</div>
 			<div class="top-actions">
-				<button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
-				<button type="button" id="copy-invite">Copy invite</button>
+				<button type="button" class="theme-toggle" data-theme-toggle aria-label="Turn lights off" title="Turn lights off"></button>
 			</div>
 		</header>
 
@@ -80,28 +79,34 @@
 				<div id="roster-list" class="roster-list"></div>
 			</aside>
 			<section class="play card">
+				<div id="slot-bar" class="slot-bar" aria-label="Letter slots"></div>
 				<div class="board-meta">
-					<p id="slot-players" class="slot-players"></p>
 					<p id="word-meta">3 letters</p>
-					<p id="message" class="message"></p>
+					<p id="pay-meta" class="pay-meta"></p>
 				</div>
 				<div class="play-body">
 					<div class="play-main">
-						<div id="board-scroll" class="board-scroll">
-							<div id="board" class="board" aria-live="polite"></div>
+						<div class="board-stage">
+							<div id="board-scroll" class="board-scroll">
+								<div id="board" class="board" aria-live="polite"></div>
+							</div>
+							<p id="message" class="message turn-message"></p>
 						</div>
-						<p id="vowel-line" class="meta"></p>
-						<p id="glass-line" class="meta"></p>
-						<p id="hint-line" class="meta"></p>
+						<div class="hint-box">
+							<p id="vowel-line" class="meta"></p>
+							<p id="glass-line" class="meta"></p>
+							<p id="hint-line" class="meta"></p>
+						</div>
 						<div class="play-tools">
-							<button type="button" id="next-word" class="primary" hidden>Next word</button>
 							<button type="button" id="spark-btn" hidden>Ink spark</button>
 							<button type="button" id="crow-btn" hidden>Ask the crow</button>
 							<button type="button" id="use-hint" hidden>Use suggestion</button>
 							<button type="button" id="undo-btn" hidden>Second draft</button>
+							<button type="button" id="solve-btn" hidden>True line</button>
+							<button type="button" id="hourglass-btn" hidden>Spare minute</button>
 						</div>
 					</div>
-					<div id="slot-bar" class="slot-bar" aria-label="Word slots"></div>
+					<div id="slot-players" class="slot-players" aria-label="Players on this slot"></div>
 				</div>
 				<div id="keyboard" class="keyboard">
 					<div class="krow">
@@ -111,7 +116,7 @@
 						<button type="button" data-key="a">A</button><button type="button" data-key="s">S</button><button type="button" data-key="d">D</button><button type="button" data-key="f">F</button><button type="button" data-key="g">G</button><button type="button" data-key="h">H</button><button type="button" data-key="j">J</button><button type="button" data-key="k">K</button><button type="button" data-key="l">L</button>
 					</div>
 					<div class="krow">
-						<button type="button" data-key="enter" class="wide">Enter</button>
+						<button type="button" data-key="enter" class="wide enter-key">Enter</button>
 						<button type="button" data-key="z">Z</button><button type="button" data-key="x">X</button><button type="button" data-key="c">C</button><button type="button" data-key="v">V</button><button type="button" data-key="b">B</button><button type="button" data-key="n">N</button><button type="button" data-key="m">M</button>
 						<button type="button" data-key="back" class="wide">⌫</button>
 					</div>
@@ -119,30 +124,30 @@
 			</section>
 
 			<aside class="side">
-				<section class="card shop-card">
+				<div class="side-tabs" role="tablist" aria-label="Side panel">
+					<button type="button" class="side-tab active" data-side-tab="upgrades" role="tab" aria-selected="true">Upgrades</button>
+					<button type="button" class="side-tab" data-side-tab="chat" role="tab" aria-selected="false">Chat</button>
+				</div>
+				<section class="card shop-card" data-side-panel="upgrades">
 					<div class="shop-head">
 						<h2>Vault shop</h2>
 						<button type="button" id="prestige-btn">Rebind vault</button>
 					</div>
+					<div class="upgrade-tabs" role="tablist" aria-label="Upgrade groups">
+						<button type="button" class="upgrade-tab active" data-upgrade-tab="team">Team</button>
+						<button type="button" class="upgrade-tab" data-upgrade-tab="slot">Slot</button>
+						<button type="button" class="upgrade-tab" data-upgrade-tab="personal">You</button>
+					</div>
 					<div id="shop" class="shop"></div>
 				</section>
-				<section class="card table-dock">
-					<div class="table-head">
-						<h2>Table</h2>
-						<button type="button" id="fold-table" aria-expanded="true">Hide</button>
-					</div>
-					<div class="table-grid">
-						<div>
-							<ul id="log" class="log"></ul>
-						</div>
-						<div class="chat">
-							<h2>Chat</h2>
-							<div id="chat-log" class="chat-log" aria-live="polite"></div>
-							<form id="chat-form" class="chat-form">
-								<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
-								<button type="submit" class="primary">Send</button>
-							</form>
-						</div>
+				<section class="card table-dock" data-side-panel="chat" hidden>
+					<div class="chat">
+						<h2>Chat</h2>
+						<div id="chat-log" class="chat-log" aria-live="polite"></div>
+						<form id="chat-form" class="chat-form">
+							<input id="chat-input" maxlength="120" autocomplete="off" placeholder="Say something" />
+							<button type="submit" class="primary">Send</button>
+						</form>
 					</div>
 				</section>
 			</aside>
@@ -170,6 +175,7 @@
 				<button type="button" id="debug-skip">Next word</button>
 			</div>
 		</div>
+		<div id="skill-tip" class="skill-tip" hidden></div>
 		<div id="toast" class="toast" hidden></div>
 	</main>
 	<script type="module" src="./js/app.js"></script>

@@ -81,6 +81,7 @@ export async function connectRoom({ password, name }) {
 	const sparkAction = room.makeAction("spark");
 	const undoAction = room.makeAction("undo");
 	const skipAction = room.makeAction("skip");
+	const skillAction = room.makeAction("skill");
 	return {
 		room,
 		roomId,
@@ -100,6 +101,7 @@ export async function connectRoom({ password, name }) {
 		sparkAction,
 		undoAction,
 		skipAction,
+		skillAction,
 	};
 }
 
