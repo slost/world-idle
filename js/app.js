@@ -21,6 +21,8 @@ import {
 	favoriteWords,
 	prestigeCost,
 	sanitizeVault,
+	letterPay,
+	applyLetterPay,
 	scrapPay,
 	scribeIntervalMs,
 	shelfCount,
@@ -103,6 +105,8 @@ const state = {
 	pendingGuess: false,
 	pendingAt: 0,
 	saveChoice: null,
+	debugBuffer: "",
+	debugOpen: false,
 };
 
 function now() {
@@ -372,6 +376,7 @@ function applyGuess(slotIndex, word, player) {
 	}
 	recordGuessStats(state.vault, player, guess, marks);
 	if (!state.net || state.isHost) publishVault();
+	awardLetters(marks.filter((mark) => mark === "correct").length, player);
 	awardScrap(marks.filter((mark) => mark === "absent").length, player);
 	if (guess === slot.answer) {
 		finishSlot(slotIndex, true, player);
@@ -607,6 +612,19 @@ function publishProfile() {
 		max: maxGuesses(state.vault),
 		slot: state.slotIndex,
 	});
+}
+
+function awardLetters(correct, player = { id: localUserId(), name: state.name }) {
+	const pay = letterPay(state.vault, correct);
+	if (!pay) return;
+	if (!state.net || state.isHost) {
+		const result = applyLetterPay(state.vault, correct);
+		if (!result.pay) return;
+		state.vault = result.vault;
+		publishVault();
+		if (player.id === localUserId()) setToast(`+${result.pay} letter coins`);
+		return;
+	}
 }
 
 function awardScrap(absent, player = { id: localUserId(), name: state.name }) {
@@ -1211,6 +1229,7 @@ function render() {
 	const waiting = Boolean(state.board && state.board.status !== "play");
 	$("next-word").hidden = !waiting;
 	$("next-word").textContent = nextWordDelayMs(state.vault) ? "Skip wait" : "Next word";
+	renderDebug();
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
 		? `Rebind vault (${prestigeCost() * (state.vault.prestige + 1)} lifetime)`
@@ -1512,6 +1531,57 @@ function onKey(event) {
 	}
 }
 
+function noteDebugDigit(event) {
+	const code = String(event.code || "");
+	if (!/^Numpad[0-9]$/.test(code)) {
+		if (!code.startsWith("Numpad")) state.debugBuffer = "";
+		return;
+	}
+	state.debugBuffer = `${state.debugBuffer || ""}${code.slice(6)}`.slice(-4);
+	if (state.debugBuffer === "6767") {
+		state.debugBuffer = "";
+		state.debugOpen = true;
+		setToast("Debug tools unlocked.");
+		renderDebug();
+	}
+}
+
+function renderDebug() {
+	const panel = $("debug-panel");
+	if (!panel) return;
+	panel.hidden = !state.debugOpen;
+	if (!state.debugOpen) return;
+	const slot = currentSlot();
+	$("debug-answer").textContent = slot?.answer ? slot.answer.toUpperCase() : "—";
+}
+
+function debugCoins() {
+	if (!state.debugOpen) return;
+	state.vault = { ...state.vault, coins: state.vault.coins + 250, lifetime: state.vault.lifetime + 250, rev: state.vault.rev + 1 };
+	publishVault();
+	setToast("Debug: +250 coins");
+	render();
+}
+
+function debugReveal() {
+	if (!state.debugOpen) return;
+	revealLetter(1);
+	renderDebug();
+}
+
+function debugSolve() {
+	if (!state.debugOpen) return;
+	const slot = currentSlot();
+	if (!slot || slot.status !== "play") return;
+	if (!state.net || state.isHost) applyGuess(state.slotIndex, slot.answer, { id: localUserId(), name: state.name });
+	else {
+		state.pendingGuess = true;
+		state.pendingAt = now();
+		state.net.guessAction.send({ slot: state.slotIndex, word: slot.answer }, { target: electHostId(state.net, state.vault) });
+	}
+	renderDebug();
+}
+
 function bind() {
 	applyTheme(loadTheme());
 	for (const button of document.querySelectorAll("[data-theme-toggle]")) {
@@ -1592,7 +1662,18 @@ function bind() {
 		if (event.target.closest("#stats-pop") || event.target.closest("[data-user]")) return;
 		$("stats-pop").hidden = true;
 	});
-	window.addEventListener("keydown", onKey);
+	window.addEventListener("keydown", (event) => {
+		noteDebugDigit(event);
+		onKey(event);
+	});
+	$("debug-coins").addEventListener("click", debugCoins);
+	$("debug-reveal").addEventListener("click", debugReveal);
+	$("debug-solve").addEventListener("click", debugSolve);
+	$("debug-skip").addEventListener("click", pressEnter);
+	$("debug-close").addEventListener("click", () => {
+		state.debugOpen = false;
+		renderDebug();
+	});
 	setInterval(() => {
 		tick();
 		if (state.mode === "play") render();

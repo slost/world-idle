@@ -12,6 +12,8 @@ import {
 	nextWordDelayMs,
 	recordGuessStats,
 	favoriteWords,
+	letterPay,
+	applyLetterPay,
 	scrapPay,
 	shelfCount,
 	slotCount,
@@ -81,6 +83,17 @@ test("the shop starts with a few upgrades and lexicon prices jump", () => {
 	const third = upgradeCost("lexicon", 2);
 	assert.ok(second > first * 2);
 	assert.ok(third > second * 2);
+});
+
+test("correct letters pay immediately and a solve still pays a bonus", () => {
+	const vault = defaultVault();
+	assert.equal(letterPay(vault, 0), 0);
+	assert.equal(letterPay(vault, 2), 2);
+	const paid = applyLetterPay(vault, 2);
+	assert.equal(paid.pay, 2);
+	assert.equal(paid.vault.coins, 2);
+	const solved = applySolve(paid.vault, { name: "Mina", word: "cat", length: 3, guessesUsed: 2, won: true });
+	assert.ok(solved.vault.coins > paid.vault.coins);
 });
 
 test("scrap pay stays small and grows with the upgrade", () => {

@@ -1,46 +1,46 @@
 :root {
-	--ink: #1c2830;
-	--ink-soft: #4d5d68;
-	--paper: #f4f7f8;
+	--ink: #1d2c2a;
+	--ink-soft: #4d615c;
+	--paper: #f3f6f4;
 	--paper-2: #ffffff;
-	--line: #d5dee4;
+	--line: #d3dfdb;
 	--accent: #1f7a6c;
 	--accent-2: #176357;
-	--gold: #c9842a;
-	--green: #2f9d62;
-	--yellow: #d4a017;
-	--absent: #d32f2f;
+	--gold: #c4923a;
+	--green: #2c8f68;
+	--yellow: #d0a03a;
+	--absent: #c94b4b;
 	--absent-ink: #ffffff;
-	--absent-line: #b71c1c;
-	--danger: #c2473d;
-	--stat: #eef3f5;
-	--key: #e7eef1;
-	--key-absent: #d32f2f;
+	--absent-line: #a83c3c;
+	--danger: #c44747;
+	--stat: #e7efec;
+	--key: #e5eeeb;
+	--key-absent: #c94b4b;
 	--key-absent-ink: #ffffff;
-	--cell-line: #c5d0d6;
+	--cell-line: #c5d4cf;
 	--shadow: 0 10px 28px rgba(28, 40, 48, 0.08);
 	color-scheme: light;
 }
 html[data-theme="dark"] {
-	--ink: #e7eef2;
-	--ink-soft: #b7c4cc;
-	--paper: #12181c;
-	--paper-2: #1b242a;
-	--line: #314049;
+	--ink: #e6efec;
+	--ink-soft: #b4c5c0;
+	--paper: #121918;
+	--paper-2: #1b2523;
+	--line: #314440;
 	--accent: #3cb39f;
 	--accent-2: #2d8f7f;
-	--gold: #e0b15a;
-	--green: #3cb371;
-	--yellow: #e0b13a;
-	--absent: #ef5350;
+	--gold: #d4b06a;
+	--green: #3aa978;
+	--yellow: #d4b15a;
+	--absent: #e06a6a;
 	--absent-ink: #ffffff;
-	--absent-line: #ff8a80;
-	--danger: #ff8d82;
-	--stat: #243038;
-	--key: #2a363e;
-	--key-absent: #ef5350;
+	--absent-line: #f0a0a0;
+	--danger: #f0a0a0;
+	--stat: #22302d;
+	--key: #243330;
+	--key-absent: #e06a6a;
 	--key-absent-ink: #ffffff;
-	--cell-line: #4a5c66;
+	--cell-line: #45605a;
 	--shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
 	color-scheme: dark;
 }
@@ -479,6 +479,17 @@ input {
 }
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem; margin-top: 0.3rem; flex: none; }
 .chat-form input { padding: 0.4rem 0.55rem; }
+.debug-panel {
+	position: fixed;
+	left: 0.7rem;
+	bottom: 0.7rem;
+	z-index: 13;
+	width: min(18rem, calc(100vw - 1.4rem));
+	display: grid;
+	gap: 0.45rem;
+}
+.debug-panel p { margin: 0; color: var(--ink-soft); }
+.debug-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
 .toast {
 	position: fixed;
 	left: 50%;

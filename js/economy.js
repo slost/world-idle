@@ -366,6 +366,23 @@ export function sparkCooldownMs(vault) {
 	return Math.max(4000, 16000 - level * 2000);
 }
 
+export function letterPay(vault, correctCount) {
+	const correct = Math.max(0, Math.floor(Number(correctCount) || 0));
+	if (!correct) return 0;
+	return Math.max(1, Math.round(correct * paydayMultiplier(vault) * prestigeMultiplier(vault)));
+}
+
+export function applyLetterPay(vault, correctCount) {
+	const next = cloneVault(vault);
+	const pay = letterPay(next, correctCount);
+	if (!pay) return { vault: next, pay: 0 };
+	next.coins += pay;
+	next.lifetime += pay;
+	next.rev += 1;
+	next.updatedAt = Date.now();
+	return { vault: next, pay };
+}
+
 export function scrapPay(vault, absentCount) {
 	const level = levelOf(vault, "scrap");
 	const absent = Math.max(0, Math.floor(Number(absentCount) || 0));
