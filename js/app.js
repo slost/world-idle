@@ -17,6 +17,7 @@ import {
 	internIntervalMs,
 	levelOf,
 	maxGuesses,
+	nextUnlockNote,
 	nextWordDelayMs,
 	recordBuyStats,
 	recordGuessStats,
@@ -32,6 +33,7 @@ import {
 	slotCount,
 	slotLength,
 	solveCooldownMs,
+	rowWinBonus,
 	shownWinPay,
 	solvePay,
 	sparkCooldownMs,
@@ -1259,17 +1261,52 @@ function occupantsFor(slotIndex) {
 	return rosterEntries().filter((person) => Number(person.slot || 0) === slotIndex);
 }
 
+function coolRatio(readyAt, duration) {
+	if (!duration) return 1;
+	const left = Math.max(0, Number(readyAt || 0) - now());
+	return Math.max(0, Math.min(1, 1 - left / duration));
+}
+
+function automationIcons() {
+	const slot = currentSlot();
+	const index = state.slotIndex;
+	const icons = [];
+	const scribeMs = scribeIntervalMs(state.vault, index);
+	if (scribeMs) {
+		icons.push({
+			mark: "S",
+			title: "Auto Scribe",
+			cool: coolRatio(slot?.scribeAt, scribeMs),
+		});
+	}
+	const quickMs = nextWordDelayMs(state.vault, index);
+	if (quickMs) {
+		const waiting = slot && slot.status !== "play" && slot.nextAt;
+		icons.push({
+			mark: "Q",
+			title: "Quick Bind",
+			cool: waiting ? coolRatio(slot.nextAt, quickMs) : 1,
+		});
+	}
+	const typerMs = typerIntervalMs(state.vault, index);
+	if (typerMs) {
+		icons.push({
+			mark: "W",
+			title: "Auto Quill",
+			cool: coolRatio(slot?.typerAt, typerMs),
+		});
+	}
+	return icons;
+}
+
 function renderSlots() {
 	const root = $("slot-bar");
 	const players = $("slot-players");
 	if (!root || !players) return;
 	const entries = rosterEntries();
-	const canOpen = levelOf(state.vault, "slots") < 3;
 	const signature = [
 		state.slotIndex,
 		state.slots.length,
-		state.vault.coins,
-		levelOf(state.vault, "slots"),
 		...state.slots.map((slot) => `${slot.status}:${slot.length}:${slot.guesses.length}`),
 		...entries.map((person) => `${person.id}:${person.slot || 0}:${person.name}`),
 	].join("|");
@@ -1282,24 +1319,30 @@ function renderSlots() {
 			button.className = "slot-btn";
 			button.dataset.slot = String(index);
 			if (index === state.slotIndex) button.classList.add("active");
-			button.textContent = String(index + 1);
+			button.textContent = `Slot ${index + 1}`;
 			button.title = slot.status === "play" ? `Slot ${index + 1} · ${slot.length} letters` : `Slot ${index + 1} · waiting for the next word`;
 			root.appendChild(button);
 		});
-		if (canOpen) {
-			const buy = document.createElement("button");
-			buy.type = "button";
-			buy.className = "slot-btn buy-slot";
-			buy.dataset.buySlot = "1";
-			buy.textContent = "+";
-			const cost = upgradeCost("slots", levelOf(state.vault, "slots"));
-			buy.title = `Open slot ${state.slots.length + 1} · ${slotLength(state.slots.length)} letters · ${cost} coins`;
-			buy.disabled = !canBuy(state.vault, "slots");
-			root.appendChild(buy);
-		}
 	}
 	players.replaceChildren();
+	const autos = automationIcons();
+	for (const item of autos) {
+		const icon = document.createElement("span");
+		icon.className = "auto-icon";
+		icon.title = item.title;
+		icon.style.setProperty("--cool", item.cool.toFixed(3));
+		const mark = document.createElement("span");
+		mark.textContent = item.mark;
+		icon.appendChild(mark);
+		players.appendChild(icon);
+	}
 	const here = occupantsFor(state.slotIndex);
+	if (autos.length && here.length) {
+		const split = document.createElement("span");
+		split.className = "slot-split";
+		split.textContent = "-";
+		players.appendChild(split);
+	}
 	if (!here.length) {
 		const empty = document.createElement("span");
 		empty.className = "roster-meta";
@@ -1344,12 +1387,12 @@ function render() {
 		? `Vowels: ${vowelsIn(state.board.answer).join(" ").toUpperCase() || "none"}`
 		: "";
 	$("vowel-line").textContent = vowels;
-	$("undo-btn").hidden = levelOf(state.vault, "undo") <= 0;
+	setSkillVisible("undo-btn", levelOf(state.vault, "undo") > 0);
 	$("undo-btn").disabled = !state.board || state.board.status !== "play" || (currentSlot()?.undoLeft || 0) <= 0 || !state.board.guesses.length;
-	$("crow-btn").hidden = levelOf(state.vault, "crow") <= 0;
-	$("use-hint").hidden = !state.hint;
+	setSkillVisible("crow-btn", levelOf(state.vault, "crow") > 0);
+	setSkillVisible("use-hint", Boolean(state.hint));
 	const sparkLevel = levelOf(state.vault, "spark");
-	$("spark-btn").hidden = sparkLevel <= 0;
+	setSkillVisible("spark-btn", sparkLevel > 0);
 	const sparkWait = Math.max(0, state.sparkAt - now());
 	$("spark-btn").disabled = !state.board || state.board.status !== "play" || sparkWait > 0;
 	$("spark-btn").textContent = sparkWait > 0 ? `Ink spark · ${Math.ceil(sparkWait / 1000)}s` : "Ink spark";
@@ -1364,7 +1407,7 @@ function render() {
 	$("undo-btn").title = "Undo the last guess on this board.";
 	$("use-hint").title = "Type the crow suggestion into the current row.";
 	const solveLevel = levelOf(state.vault, "solve");
-	$("solve-btn").hidden = solveLevel <= 0;
+	setSkillVisible("solve-btn", solveLevel > 0);
 	const solveWait = Math.max(0, state.solveAt - now());
 	$("solve-btn").disabled = !state.board || state.board.status !== "play" || solveWait > 0;
 	$("solve-btn").textContent = solveWait > 0 ? `True line · ${Math.ceil(solveWait / 1000)}s` : "True line";
@@ -1372,13 +1415,14 @@ function render() {
 		? `Submit the correct word. Ready in ${Math.ceil(solveWait / 1000)}s.`
 		: "Submit the correct word on this slot.";
 	const glassLevel = levelOf(state.vault, "hourglass");
-	$("hourglass-btn").hidden = glassLevel <= 0;
+	setSkillVisible("hourglass-btn", glassLevel > 0);
 	const hourWait = Math.max(0, state.hourglassAt - now());
 	$("hourglass-btn").disabled = !state.board || state.board.status !== "play" || hourWait > 0;
 	$("hourglass-btn").textContent = hourWait > 0 ? `Spare minute · ${Math.ceil(hourWait / 1000)}s` : "Spare minute";
 	$("hourglass-btn").title = hourWait > 0
 		? `Add time to this slot. Ready in ${Math.ceil(hourWait / 1000)}s.`
 		: `Add ${Math.round(hourglassBonusMs(state.vault) / 1000)}s to this slot.`;
+	labelSkillHotkeys();
 	renderDebug();
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
@@ -1427,7 +1471,13 @@ function renderBoard() {
 		length: board.length,
 		golden: board.golden,
 	});
-	$("pay-meta").textContent = `ทองที่จะได้เมื่อชนะ ${winPay} (+${letterPay(state.vault, 1)})`;
+	const rowBonus = rowWinBonus(state.vault, {
+		length: board.length,
+		guessesUsed: board.guesses.length + 1,
+		golden: board.golden,
+	});
+	const bonusText = rowBonus >= 0 ? `+${rowBonus}` : `${rowBonus}`;
+	$("pay-meta").textContent = `Gold on win ${winPay} (${bonusText}) · ${letterPay(state.vault, 1)} gold per correct letter`;
 }
 
 function renderGuessBlock(board, current) {
@@ -1524,6 +1574,8 @@ function renderShop() {
 		root.appendChild(empty);
 	}
 	root.scrollTop = scroll;
+	const note = $("unlock-note");
+	if (note) note.textContent = nextUnlockNote(state.vault, state.upgradeTab, state.slotIndex);
 }
 
 function renderSideTabs() {
@@ -1716,11 +1768,50 @@ function onKey(event) {
 		eraseLetter();
 		return;
 	}
+	if (useSkillHotkey(event)) return;
 	const letter = latinLetterFromKey(event);
 	if (letter) {
 		event.preventDefault();
 		typeLetter(letter);
 	}
+}
+
+const SKILL_HOTKEYS = [
+	{ id: "spark", button: "spark-btn", use: () => useSpark() },
+	{ id: "crow", button: "crow-btn", use: () => askCrow() },
+	{ id: "undo", button: "undo-btn", use: () => undoGuess() },
+	{ id: "solve", button: "solve-btn", use: () => useSolve() },
+	{ id: "hourglass", button: "hourglass-btn", use: () => useHourglass() },
+];
+
+function ownedSkills() {
+	return SKILL_HOTKEYS.filter((skill) => levelOf(state.vault, skill.id) > 0);
+}
+
+function setSkillVisible(id, on) {
+	$(id).classList.toggle("skill-off", !on);
+}
+
+function labelSkillHotkeys() {
+	const keysOn = levelOf(state.vault, "hotkeys") > 0;
+	const owned = ownedSkills();
+	for (const skill of SKILL_HOTKEYS) {
+		const button = $(skill.button);
+		const base = button.textContent.replace(/^\d+ · /, "");
+		const index = owned.findIndex((item) => item.id === skill.id);
+		button.textContent = keysOn && index >= 0 ? `${index + 1} · ${base}` : base;
+	}
+}
+
+function useSkillHotkey(event) {
+	if (!levelOf(state.vault, "hotkeys")) return false;
+	const digit = event.code?.startsWith("Numpad") ? event.code.slice(6) : event.key;
+	if (!/^[1-9]$/.test(digit)) return false;
+	const skill = ownedSkills()[Number(digit) - 1];
+	if (!skill) return false;
+	event.preventDefault();
+	skill.use();
+	return true;
 }
 
 function noteDebugDigit(event) {
@@ -1740,7 +1831,7 @@ function noteDebugDigit(event) {
 
 function showSkillTip(button) {
 	const tip = $("skill-tip");
-	if (!tip || button.hidden || !button.title) return;
+	if (!tip || button.classList.contains("skill-off") || !button.title) return;
 	tip.textContent = button.title;
 	tip.hidden = false;
 	const rect = button.getBoundingClientRect();
@@ -1811,10 +1902,6 @@ function bind() {
 		$("board-scroll").classList.toggle("faded", $("board-scroll").scrollTop > 4);
 	});
 	$("slot-bar").addEventListener("click", (event) => {
-		if (event.target.closest("[data-buy-slot]")) {
-			buy("slots");
-			return;
-		}
 		const button = event.target.closest("[data-slot]");
 		if (button) selectSlot(Number(button.dataset.slot));
 	});

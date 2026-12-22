@@ -5,6 +5,8 @@ import {
 	applySolve,
 	buyUpgrade,
 	defaultVault,
+	nextUnlockNote,
+	rowWinBonus,
 	shownWinPay,
 	solvePay,
 	upgradeCost,
@@ -63,6 +65,21 @@ test("shown win pay stays fixed while a word is in progress", () => {
 	assert.ok(solvePay(vault, { length: 3, guessesUsed: 1, won: true }) > shownWinPay(vault, { length: 3 }));
 	vault.upgrades.payday = 1;
 	assert.equal(shownWinPay(vault, { length: 3 }), 12);
+});
+
+test("row bonus is the extra win gold from the current guess row", () => {
+	const vault = defaultVault();
+	assert.equal(rowWinBonus(vault, { length: 3, guessesUsed: 1 }), 16);
+	assert.equal(shownWinPay(vault, { length: 3 }) + rowWinBonus(vault, { length: 3, guessesUsed: 1 }), 26);
+	assert.ok(rowWinBonus(vault, { length: 3, guessesUsed: 3 }) < rowWinBonus(vault, { length: 3, guessesUsed: 1 }));
+});
+
+test("unlock notes say what the current tab still needs", () => {
+	const vault = defaultVault();
+	assert.match(nextUnlockNote(vault, "slot", 0), /lifetime coins to unlock Auto Scribe/);
+	assert.match(nextUnlockNote(vault, "team"), /Buy 1 more upgrade to unlock Heavier Purse/);
+	assert.match(nextUnlockNote(vault, "personal"), /lifetime coins to unlock Spare Minute/);
+	assert.equal(upgradeUnlocked(vault, "hotkeys"), true);
 });
 
 test("payday and longer words increase solve pay", () => {
