@@ -55,7 +55,7 @@ test("payday and longer words increase solve pay", () => {
 test("buying an upgrade spends coins and raises the level", () => {
 	const vault = defaultVault();
 	vault.coins = 1000;
-	vault.upgrades.lexicon = 4;
+	vault.upgrades.lexicon = 5;
 	const cost = upgradeCost("scribe", 0);
 	assert.equal(upgradeUnlocked(vault, "scribe"), true);
 	const result = buyUpgrade(vault, "scribe");
@@ -96,9 +96,10 @@ test("next words wait for Enter until Quick Bind is bought, then speed up", () =
 	const vault = defaultVault();
 	assert.equal(nextWordDelayMs(vault), 0);
 	vault.upgrades.quick = 1;
-	assert.equal(nextWordDelayMs(vault), 6800);
+	assert.equal(nextWordDelayMs(vault), 4000);
 	vault.upgrades.quick = 5;
 	assert.equal(nextWordDelayMs(vault), 2000);
+	assert.ok(upgradeCost("lexicon", 3) < 400);
 	assert.equal(shelfCount(vault), 1);
 	vault.upgrades.shelf = 2;
 	assert.equal(shelfCount(vault), 3);

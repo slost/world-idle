@@ -7,7 +7,7 @@ export const UPGRADES = [
 		desc: "Randomly deal longer words. Longer words pay more.",
 		max: 6,
 		base: 25,
-		growth: 3.15,
+		growth: 2.25,
 		unlock: { lifetime: 0 },
 	},
 	{
@@ -15,8 +15,8 @@ export const UPGRADES = [
 		name: "Word Slots",
 		desc: "Open another shared word so the team can split the work.",
 		max: 4,
-		base: 40,
-		growth: 2.35,
+		base: 28,
+		growth: 2.15,
 		unlock: { lifetime: 0 },
 	},
 	{
@@ -44,6 +44,15 @@ export const UPGRADES = [
 		max: 6,
 		base: 30,
 		growth: 1.55,
+		unlock: { lifetime: 0 },
+	},
+	{
+		id: "quick",
+		name: "Quick Bind",
+		desc: "Automatically deal the next word. Each level makes that change faster.",
+		max: 5,
+		base: 22,
+		growth: 1.45,
 		unlock: { lifetime: 0 },
 	},
 	{
@@ -98,15 +107,6 @@ export const UPGRADES = [
 		max: 3,
 		base: 60,
 		growth: 1.9,
-		unlock: { lifetime: 220 },
-	},
-	{
-		id: "quick",
-		name: "Quick Bind",
-		desc: "Automatically deal the next word. Each level makes that change faster.",
-		max: 5,
-		base: 20,
-		growth: 1.48,
 		unlock: { lifetime: 220 },
 	},
 	{
@@ -310,7 +310,7 @@ export function crowCooldownMs(vault) {
 export function nextWordDelayMs(vault) {
 	const level = levelOf(vault, "quick");
 	if (!level) return 0;
-	return Math.max(2000, 8000 - level * 1200);
+	return Math.max(2000, 4500 - level * 500);
 }
 
 function emptyStats(name) {
@@ -591,7 +591,7 @@ export function sanitizeVault(raw) {
 
 export function describeUpgrade(vault, id) {
 	const level = levelOf(vault, id);
-	if (id === "payday") return `+${level * 20}% pay`;
+	if (id === "payday") return level ? `+${level * 20}% pay` : "next level +20% pay";
 	if (id === "scribe") return level ? `letter every ${(scribeIntervalMs(vault) / 1000).toFixed(1)}s` : "locked";
 	if (id === "crow") return level ? `hint every ${(crowCooldownMs(vault) / 1000).toFixed(1)}s` : "locked";
 	if (id === "freeink") return `${level} starting letter${level === 1 ? "" : "s"}`;

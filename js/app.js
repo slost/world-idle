@@ -1141,8 +1141,12 @@ function renderSlots() {
 			button.dataset.slot = String(index);
 			if (index === state.slotIndex) button.classList.add("active");
 			const count = occupantsFor(index).length;
-			button.textContent = `Slot ${index + 1}${count ? ` · ${count}` : ""}`;
-			button.title = slot.status === "play" ? `${slot.length} letters` : "Waiting for the next word";
+			const number = document.createElement("strong");
+			number.textContent = String(index + 1);
+			const badge = document.createElement("span");
+			badge.textContent = count ? `${count} here` : "empty";
+			button.append(number, badge);
+			button.title = slot.status === "play" ? `Slot ${index + 1} · ${slot.length} letters` : `Slot ${index + 1} · waiting for the next word`;
 			root.appendChild(button);
 		});
 	}
@@ -1188,6 +1192,9 @@ function render() {
 	const sparkWait = Math.max(0, state.sparkAt - now());
 	$("spark-btn").disabled = !state.board || state.board.status !== "play" || sparkWait > 0;
 	$("spark-btn").textContent = sparkWait > 0 ? `Ink spark · ${Math.ceil(sparkWait / 1000)}s` : "Ink spark";
+	const waiting = Boolean(state.board && state.board.status !== "play");
+	$("next-word").hidden = !waiting;
+	$("next-word").textContent = nextWordDelayMs(state.vault) ? "Skip wait" : "Next word";
 	$("prestige-btn").disabled = !canPrestige(state.vault);
 	$("prestige-btn").textContent = canPrestige(state.vault)
 		? `Rebind vault (${prestigeCost() * (state.vault.prestige + 1)} lifetime)`
@@ -1450,6 +1457,11 @@ function selectSlot(index) {
 function onKey(event) {
 	if (state.mode !== "play") return;
 	if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+	if (event.key === "Escape" && !$("stats-pop").hidden) {
+		event.preventDefault();
+		$("stats-pop").hidden = true;
+		return;
+	}
 	if (event.key === "Enter") {
 		event.preventDefault();
 		pressEnter();
@@ -1514,6 +1526,7 @@ function bind() {
 	$("crow-btn").addEventListener("click", askCrow);
 	$("use-hint").addEventListener("click", useHint);
 	$("spark-btn").addEventListener("click", useSpark);
+	$("next-word").addEventListener("click", pressEnter);
 	$("prestige-btn").addEventListener("click", prestige);
 	$("copy-invite").addEventListener("click", copyInvite);
 	$("copy-invite-room").addEventListener("click", copyInvite);

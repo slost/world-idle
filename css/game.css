@@ -168,11 +168,19 @@ input {
 }
 .slot-bar::-webkit-scrollbar { display: none; }
 .slot-btn {
-	padding: 0.4rem 0.3rem;
+	display: grid;
+	justify-items: center;
+	gap: 0.05rem;
+	padding: 0.38rem 0.2rem;
 	border-radius: 12px;
-	font-size: 0.72rem;
+	font-size: 0.95rem;
 	font-weight: 800;
 	width: 100%;
+}
+.slot-btn span {
+	font-size: 0.62rem;
+	font-weight: 700;
+	opacity: 0.85;
 }
 .slot-btn.active {
 	background: var(--accent);
@@ -333,7 +341,7 @@ input {
 .board {
 	--rows: 6;
 	--gap: 0.22rem;
-	--cell: min(2.35rem, 11vw, 5.4vh);
+	--cell: min(3.05rem, 12vw, 6.2vh);
 	display: grid;
 	gap: var(--gap);
 	justify-content: center;
@@ -345,8 +353,8 @@ input {
 	.board {
 		--gap: clamp(0.1rem, 0.5cqh, 0.26rem);
 		--cell: min(
-			2.45rem,
-			12vw,
+			3.15rem,
+			13vw,
 			calc((100cqh - 0.7rem - (var(--rows) - 1) * var(--gap)) / var(--rows))
 		);
 	}
