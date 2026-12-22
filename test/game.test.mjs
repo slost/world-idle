@@ -10,6 +10,8 @@ import {
 	upgradeCost,
 	upgradeUnlocked,
 	nextWordDelayMs,
+	recordGuessStats,
+	favoriteWords,
 	scrapPay,
 	shelfCount,
 	slotCount,
@@ -90,11 +92,13 @@ test("scrap pay stays small and grows with the upgrade", () => {
 	assert.ok(scrapPay(vault, 3) > scrapPay({ ...vault, upgrades: { ...vault.upgrades, scrap: 1 } }, 3));
 });
 
-test("next words wait between 3 and 5 seconds", () => {
+test("next words wait for Enter until Quick Bind is bought, then speed up", () => {
 	const vault = defaultVault();
-	assert.equal(nextWordDelayMs(vault), 4000);
+	assert.equal(nextWordDelayMs(vault), 0);
+	vault.upgrades.quick = 1;
+	assert.equal(nextWordDelayMs(vault), 6800);
 	vault.upgrades.quick = 5;
-	assert.equal(nextWordDelayMs(vault), 3000);
+	assert.equal(nextWordDelayMs(vault), 2000);
 	assert.equal(shelfCount(vault), 1);
 	vault.upgrades.shelf = 2;
 	assert.equal(shelfCount(vault), 3);
@@ -162,6 +166,15 @@ test("a finished slot keeps shelf history and drops it when the shelf is one", (
 	assert.deepEqual(rememberSlot(slot, vault).history, []);
 	vault.upgrades.shelf = 2;
 	assert.equal(rememberSlot(slot, vault).history.length, 1);
+});
+
+test("player stats count right and wrong letters and favorite words", () => {
+	const vault = defaultVault();
+	recordGuessStats(vault, { id: "mina", name: "Mina" }, "cat", ["correct", "absent", "present"]);
+	recordGuessStats(vault, { id: "mina", name: "Mina" }, "cat", ["correct", "correct", "correct"]);
+	assert.equal(vault.stats.mina.right, 4);
+	assert.equal(vault.stats.mina.wrong, 2);
+	assert.deepEqual(favoriteWords(vault.stats.mina), [{ word: "cat", count: 2 }]);
 });
 
 test("auto ink counts as a completed word once every letter is filled", () => {

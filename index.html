@@ -44,14 +44,16 @@
 				<li>Words start at 3 letters. Longer Lexicon randomly deals 4, 5, and 6.</li>
 				<li>Thai typing is converted to English letters. The invite link keeps the password in the URL hash.</li>
 			</ul>
-			<div id="save-choice" class="save-choice" hidden>
+		</form>
+		<div id="save-choice" class="save-modal" hidden>
+			<div class="card save-choice" role="dialog" aria-modal="true" aria-labelledby="save-choice-text">
 				<p id="save-choice-text">A save exists for this room.</p>
 				<div class="lobby-actions">
 					<button type="button" id="continue-save" class="primary">Continue</button>
 					<button type="button" id="fresh-save">Start fresh</button>
 				</div>
 			</div>
-		</form>
+		</div>
 	</main>
 
 	<main id="game" class="game" hidden>
@@ -69,7 +71,6 @@
 			<div class="top-actions">
 				<button type="button" class="theme-toggle" data-theme-toggle>Dark mode</button>
 				<button type="button" id="copy-invite">Copy invite</button>
-				<button type="button" id="leave-btn">Leave</button>
 			</div>
 		</header>
 
@@ -77,25 +78,30 @@
 			<aside class="roster card" aria-label="Room members">
 				<p class="roster-title">Room</p>
 				<div id="roster-list" class="roster-list"></div>
+				<button type="button" id="copy-invite-room" class="room-plus" title="Copy invite link" aria-label="Copy invite link">+</button>
 			</aside>
 			<section class="play card">
-				<div id="slot-bar" class="slot-bar" aria-label="Word slots"></div>
-				<p id="slot-players" class="slot-players"></p>
-				<div class="play-head">
+				<div class="board-meta">
+					<p id="slot-players" class="slot-players"></p>
 					<p id="word-meta">3 letters</p>
 					<p id="message" class="message"></p>
 				</div>
-				<div id="board-scroll" class="board-scroll">
-					<div id="board" class="board" aria-live="polite"></div>
-				</div>
-				<p id="vowel-line" class="meta"></p>
-				<p id="glass-line" class="meta"></p>
-				<p id="hint-line" class="meta"></p>
-				<div class="play-tools">
-					<button type="button" id="spark-btn" hidden>Ink spark</button>
-					<button type="button" id="crow-btn" hidden>Ask the crow</button>
-					<button type="button" id="use-hint" hidden>Use suggestion</button>
-					<button type="button" id="undo-btn" hidden>Second draft</button>
+				<div class="play-body">
+					<div class="play-main">
+						<div id="board-scroll" class="board-scroll">
+							<div id="board" class="board" aria-live="polite"></div>
+						</div>
+						<p id="vowel-line" class="meta"></p>
+						<p id="glass-line" class="meta"></p>
+						<p id="hint-line" class="meta"></p>
+						<div class="play-tools">
+							<button type="button" id="spark-btn" hidden>Ink spark</button>
+							<button type="button" id="crow-btn" hidden>Ask the crow</button>
+							<button type="button" id="use-hint" hidden>Use suggestion</button>
+							<button type="button" id="undo-btn" hidden>Second draft</button>
+						</div>
+					</div>
+					<div id="slot-bar" class="slot-bar" aria-label="Word slots"></div>
 				</div>
 				<div id="keyboard" class="keyboard">
 					<div class="krow">
@@ -121,9 +127,12 @@
 					<div id="shop" class="shop"></div>
 				</section>
 				<section class="card table-dock">
+					<div class="table-head">
+						<h2>Table</h2>
+						<button type="button" id="fold-table" aria-expanded="true">Hide</button>
+					</div>
 					<div class="table-grid">
 						<div>
-							<h2>Table</h2>
 							<ul id="log" class="log"></ul>
 						</div>
 						<div class="chat">
@@ -139,6 +148,15 @@
 			</aside>
 		</section>
 		<div id="guess-popups" class="guess-popups" aria-live="polite"></div>
+		<div id="stats-pop" class="save-modal" hidden>
+			<div class="card stats-card" role="dialog" aria-modal="true" aria-labelledby="stats-title">
+				<div class="shop-head">
+					<h2 id="stats-title">Player stats</h2>
+					<button type="button" id="stats-close">Close</button>
+				</div>
+				<div id="stats-body" class="stats-body"></div>
+			</div>
+		</div>
 		<div id="toast" class="toast" hidden></div>
 	</main>
 	<script type="module" src="./js/app.js"></script>

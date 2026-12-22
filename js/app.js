@@ -16,6 +16,9 @@ import {
 	levelOf,
 	maxGuesses,
 	nextWordDelayMs,
+	recordBuyStats,
+	recordGuessStats,
+	favoriteWords,
 	prestigeCost,
 	sanitizeVault,
 	scrapPay,
@@ -367,6 +370,8 @@ function applyGuess(slotIndex, word, player) {
 		setDraft("");
 		announceGuess(guess, marks);
 	}
+	recordGuessStats(state.vault, player, guess, marks);
+	if (!state.net || state.isHost) publishVault();
 	awardScrap(marks.filter((mark) => mark === "absent").length, player);
 	if (guess === slot.answer) {
 		finishSlot(slotIndex, true, player);
@@ -442,7 +447,8 @@ function shake(text) {
 function finishSlot(index, won, player) {
 	const slot = state.slots[index];
 	slot.status = won ? "won" : "lost";
-	slot.nextAt = now() + nextWordDelayMs(state.vault);
+	const delay = nextWordDelayMs(state.vault);
+	slot.nextAt = delay ? now() + delay : 0;
 	slot.ink = Array(slot.length).fill("");
 	const lucky = won && Math.random() < levelOf(state.vault, "lucky") * 0.08;
 	const report = {
@@ -458,9 +464,8 @@ function finishSlot(index, won, player) {
 	applyReport(report);
 	if (state.slotIndex === index) {
 		setDraft("");
-		state.message = won
-			? "Cracked. Press Enter to skip."
-			: `The word was ${slot.answer.toUpperCase()}. Press Enter to skip.`;
+		const waitHint = delay ? "Press Enter to skip." : "Press Enter for the next word.";
+		state.message = won ? `Cracked. ${waitHint}` : `The word was ${slot.answer.toUpperCase()}. ${waitHint}`;
 		state.pendingGuess = false;
 		publishProfile();
 	}
@@ -544,7 +549,7 @@ function buy(id) {
 	if (!state.net || state.isHost) {
 		const result = buyUpgrade(state.vault, id);
 		if (result.ok) {
-			state.vault = result.vault;
+			state.vault = recordBuyStats(result.vault, { id: localUserId(), name: state.name }, id);
 			if (id === "slots" || id === "shelf") ensureSlots();
 			if (id === "shelf") {
 				state.slots = state.slots.map((slot) => {
@@ -733,8 +738,7 @@ function applyRemoteSlots(raw) {
 		state.followBoard = true;
 		state.boardSig = "";
 		state.hint = "";
-		if (next?.status === "won") state.message = "Cracked. Press Enter to skip.";
-		else if (next?.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}. Press Enter to skip.`;
+		if (next?.status === "won" || next?.status === "lost") state.message = nextWordMessage(next);
 		else if (next?.golden) state.message = "A golden word is on the desk.";
 	} else {
 		clearDraftIfAssistGrew(previous, next);
@@ -745,8 +749,7 @@ function applyRemoteSlots(raw) {
 				announceGuess(last.word, last.marks);
 			}
 			state.pendingGuess = false;
-			if (next.status === "won") state.message = "Cracked. Press Enter to skip.";
-			else if (next.status === "lost") state.message = `The word was ${next.answer.toUpperCase()}. Press Enter to skip.`;
+			if (next.status === "won" || next.status === "lost") state.message = nextWordMessage(next);
 		}
 	}
 	syncBoardView();
@@ -918,11 +921,12 @@ async function startRoom() {
 			publishSlots();
 			render();
 		});
-		net.buyAction.onMessage(({ id }) => {
+		net.buyAction.onMessage(({ id }, { userId }) => {
 			if (!state.isHost) return;
 			const result = buyUpgrade(state.vault, id);
 			if (result.ok) {
-				state.vault = result.vault;
+				const profile = net.profile.get(userId) || {};
+				state.vault = recordBuyStats(result.vault, { id: userId, name: profile.name || "Teammate" }, id);
 				ensureSlots();
 				publishVault();
 				publishSlots();
@@ -1077,6 +1081,39 @@ function tick() {
 function renderLobbyHash() {
 	const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
 	if (hash && !$("password").value) $("password").value = hash;
+}
+
+function nextWordMessage(slot) {
+	const waitHint = nextWordDelayMs(state.vault) ? "Press Enter to skip." : "Press Enter for the next word.";
+	if (slot?.status === "won") return `Cracked. ${waitHint}`;
+	return `The word was ${String(slot?.answer || "").toUpperCase()}. ${waitHint}`;
+}
+
+async function copyInvite() {
+	const link = `${location.origin}${location.pathname}#${encodeURIComponent(state.password)}`;
+	try {
+		await navigator.clipboard.writeText(state.net ? link : "Solo vault has no invite.");
+		setToast(state.net ? "Invite link copied." : "Solo vault has no invite.");
+	} catch {
+		setToast(state.password || "Nothing to copy.");
+	}
+}
+
+function showPlayerStats(userId) {
+	const person = rosterEntries().find((entry) => entry.id === userId);
+	const stats = state.vault.stats?.[userId] || { name: person?.name || "Guest", right: 0, wrong: 0, words: {}, buys: {} };
+	const favorites = favoriteWords(stats).map((entry) => `${entry.word.toUpperCase()} ×${entry.count}`).join(", ") || "None yet";
+	const buys = Object.entries(stats.buys || {})
+		.map(([id, count]) => `${upgradeByIdSafe(id)} ×${count}`)
+		.join(", ") || "None yet";
+	$("stats-title").textContent = `${stats.name || person?.name || "Guest"} stats`;
+	$("stats-body").innerHTML = `
+		<p>Letters right: <strong>${Number(stats.right || 0)}</strong></p>
+		<p>Letters wrong: <strong>${Number(stats.wrong || 0)}</strong></p>
+		<p>Favorite words: <strong>${escapeHtml(favorites)}</strong></p>
+		<p>Upgrades bought: <strong>${escapeHtml(buys)}</strong></p>
+	`;
+	$("stats-pop").hidden = false;
 }
 
 function occupantsFor(slotIndex) {
@@ -1464,21 +1501,22 @@ function bind() {
 	$("join-room").addEventListener("click", startRoom);
 	$("continue-save").addEventListener("click", () => finishSaveChoice("continue"));
 	$("fresh-save").addEventListener("click", () => finishSaveChoice("fresh"));
-	$("leave-btn").addEventListener("click", leaveToLobby);
 	$("undo-btn").addEventListener("click", undoGuess);
+	$("fold-table").addEventListener("click", () => {
+		const folded = document.querySelector(".side").classList.toggle("table-folded");
+		$("fold-table").textContent = folded ? "Show" : "Hide";
+		$("fold-table").setAttribute("aria-expanded", folded ? "false" : "true");
+	});
+	$("stats-close").addEventListener("click", () => { $("stats-pop").hidden = true; });
+	$("stats-pop").addEventListener("click", (event) => {
+		if (event.target === $("stats-pop")) $("stats-pop").hidden = true;
+	});
 	$("crow-btn").addEventListener("click", askCrow);
 	$("use-hint").addEventListener("click", useHint);
 	$("spark-btn").addEventListener("click", useSpark);
 	$("prestige-btn").addEventListener("click", prestige);
-	$("copy-invite").addEventListener("click", async () => {
-		const link = `${location.origin}${location.pathname}#${encodeURIComponent(state.password)}`;
-		try {
-			await navigator.clipboard.writeText(state.net ? link : "Solo vault has no invite.");
-			setToast(state.net ? "Invite link copied." : "Solo vault has no invite.");
-		} catch {
-			setToast(state.password || "Nothing to copy.");
-		}
-	});
+	$("copy-invite").addEventListener("click", copyInvite);
+	$("copy-invite-room").addEventListener("click", copyInvite);
 	$("keyboard").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-key]");
 		if (!button) return;
@@ -1494,10 +1532,7 @@ function bind() {
 	$("roster-list").addEventListener("click", (event) => {
 		const button = event.target.closest("[data-user]");
 		if (!button) return;
-		const person = rosterEntries().find((entry) => entry.id === button.dataset.user);
-		const word = cleanGuessWord(person?.word);
-		const pattern = cleanPattern(person?.pattern, word.length);
-		if (word && pattern) spawnGuessPopup(person.id, word, pattern);
+		showPlayerStats(button.dataset.user);
 	});
 	window.addEventListener("keydown", onKey);
 	setInterval(() => {

@@ -103,7 +103,7 @@ export const UPGRADES = [
 	{
 		id: "quick",
 		name: "Quick Bind",
-		desc: "The next word arrives sooner, down to 3 seconds.",
+		desc: "Automatically deal the next word. Each level makes that change faster.",
 		max: 5,
 		base: 20,
 		growth: 1.48,
@@ -234,6 +234,7 @@ export function defaultVault() {
 		solves: 0,
 		fails: 0,
 		credits: {},
+		stats: {},
 		upgrades: Object.fromEntries(UPGRADES.map((item) => [item.id, 0])),
 		recent: [],
 		log: [],
@@ -307,7 +308,48 @@ export function crowCooldownMs(vault) {
 }
 
 export function nextWordDelayMs(vault) {
-	return Math.max(3000, 4000 - levelOf(vault, "quick") * 200);
+	const level = levelOf(vault, "quick");
+	if (!level) return 0;
+	return Math.max(2000, 8000 - level * 1200);
+}
+
+function emptyStats(name) {
+	return { name: name || "Guest", right: 0, wrong: 0, words: {}, buys: {} };
+}
+
+export function recordGuessStats(vault, player, word, marks) {
+	const next = vault;
+	const id = String(player?.id || player?.name || "someone").slice(0, 40);
+	const stats = { ...emptyStats(player?.name), ...(next.stats?.[id] || {}) };
+	stats.name = String(player?.name || stats.name || "Guest").slice(0, 18);
+	stats.words = { ...(stats.words || {}) };
+	stats.buys = { ...(stats.buys || {}) };
+	for (const mark of marks || []) {
+		if (mark === "correct") stats.right += 1;
+		else stats.wrong += 1;
+	}
+	const guess = String(word || "").toLowerCase();
+	if (guess) stats.words[guess] = Number(stats.words[guess] || 0) + 1;
+	next.stats = { ...(next.stats || {}), [id]: stats };
+	return next;
+}
+
+export function recordBuyStats(vault, player, upgradeId) {
+	const id = String(player?.id || player?.name || "someone").slice(0, 40);
+	const stats = { ...emptyStats(player?.name), ...(vault.stats?.[id] || {}) };
+	stats.name = String(player?.name || stats.name || "Guest").slice(0, 18);
+	stats.words = { ...(stats.words || {}) };
+	stats.buys = { ...(stats.buys || {}) };
+	stats.buys[upgradeId] = Number(stats.buys[upgradeId] || 0) + 1;
+	vault.stats = { ...(vault.stats || {}), [id]: stats };
+	return vault;
+}
+
+export function favoriteWords(stats, limit = 3) {
+	return Object.entries(stats?.words || {})
+		.sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+		.slice(0, limit)
+		.map(([word, count]) => ({ word, count }));
 }
 
 export function shelfCount(vault) {
@@ -501,6 +543,32 @@ export function sanitizeVault(raw) {
 	vault.streak = Math.max(0, Math.floor(Number(raw.streak || 0)));
 	vault.solves = Math.max(0, Math.floor(Number(raw.solves || 0)));
 	vault.fails = Math.max(0, Math.floor(Number(raw.fails || 0)));
+	vault.stats = {};
+	if (raw.stats && typeof raw.stats === "object") {
+		for (const [id, entry] of Object.entries(raw.stats).slice(0, 24)) {
+			const words = {};
+			const buys = {};
+			if (entry?.words && typeof entry.words === "object") {
+				for (const [word, count] of Object.entries(entry.words).slice(0, 40)) {
+					const clean = String(word).toLowerCase().replace(/[^a-z]/g, "").slice(0, 6);
+					if (clean) words[clean] = Math.max(0, Math.floor(Number(count || 0)));
+				}
+			}
+			if (entry?.buys && typeof entry.buys === "object") {
+				for (const spec of UPGRADES) {
+					const count = Math.max(0, Math.floor(Number(entry.buys[spec.id] || 0)));
+					if (count) buys[spec.id] = count;
+				}
+			}
+			vault.stats[String(id).slice(0, 40)] = {
+				name: String(entry?.name || "Guest").slice(0, 18),
+				right: Math.max(0, Math.floor(Number(entry?.right || 0))),
+				wrong: Math.max(0, Math.floor(Number(entry?.wrong || 0))),
+				words,
+				buys,
+			};
+		}
+	}
 	vault.credits = {};
 	if (raw.credits && typeof raw.credits === "object") {
 		for (const [id, entry] of Object.entries(raw.credits).slice(0, 24)) {
@@ -534,7 +602,7 @@ export function describeUpgrade(vault, id) {
 	if (id === "rows") return `${maxGuesses(vault)} guesses`;
 	if (id === "streak") return `streak x${streakMultiplier({ ...vault, streak: Math.max(vault.streak, 1) }).toFixed(2)}`;
 	if (id === "echo") return `${level} echo letter${level === 1 ? "" : "s"}`;
-	if (id === "quick") return `${(nextWordDelayMs(vault) / 1000).toFixed(2)}s delay`;
+	if (id === "quick") return level ? `auto next word in ${(nextWordDelayMs(vault) / 1000).toFixed(1)}s` : "press Enter for the next word";
 	if (id === "vowels") return level ? "vowels revealed" : "locked";
 	if (id === "mercy") return `fail pays ${mercyPay(vault, 3)} on 3-letter words`;
 	if (id === "combo") return level ? `combo +${Math.round(level * 12)}%` : "locked";
