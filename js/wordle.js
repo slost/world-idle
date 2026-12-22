@@ -50,6 +50,13 @@ export function guessFits(answer, guess, marks) {
 	return scored.every((mark, index) => mark === marks[index]);
 }
 
+export function fitsHistory(word, history) {
+	return history.every((entry) => {
+		const marks = scoreGuess(entry.word, word);
+		return marks.every((mark, index) => mark === entry.marks[index]);
+	});
+}
+
 export function filterAnswers(length, history) {
 	return answersFor(length).filter((answer) =>
 		history.every((entry) => guessFits(answer, entry.word, entry.marks)),

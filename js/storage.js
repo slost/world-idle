@@ -1,6 +1,7 @@
 import { defaultVault, sanitizeVault } from "./economy.js";
 
 const NAME_KEY = "wordmint:name";
+const THEME_KEY = "wordmint:theme";
 
 export function loadName() {
 	return localStorage.getItem(NAME_KEY) || "";
@@ -30,4 +31,12 @@ export function loadVault(key) {
 
 export function saveVault(key, vault) {
 	localStorage.setItem(key, JSON.stringify(sanitizeVault(vault)));
+}
+
+export function loadTheme() {
+	return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+}
+
+export function saveTheme(theme) {
+	localStorage.setItem(THEME_KEY, theme === "dark" ? "dark" : "light");
 }

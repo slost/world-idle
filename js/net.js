@@ -51,6 +51,8 @@ export async function connectRoom({ password, name }) {
 		word: "",
 		guessSeq: 0,
 		status: "play",
+		streak: 0,
+		max: 6,
 	});
 	profile.set({
 		name: cleanName(name),
@@ -61,6 +63,8 @@ export async function connectRoom({ password, name }) {
 		word: "",
 		guessSeq: 0,
 		status: "play",
+		streak: 0,
+		max: 6,
 	});
 	const vaultState = room.makeState("vault", null);
 	const solveAction = room.makeAction("solve");
@@ -68,6 +72,8 @@ export async function connectRoom({ password, name }) {
 	const prestigeAction = room.makeAction("prestige");
 	const echoAction = room.makeAction("echo");
 	const vaultPull = room.makeAction("vaultpull");
+	const scrapAction = room.makeAction("scrap");
+	const chatAction = room.makeAction("chat");
 	return {
 		room,
 		roomId,
@@ -80,7 +86,13 @@ export async function connectRoom({ password, name }) {
 		prestigeAction,
 		echoAction,
 		vaultPull,
+		scrapAction,
+		chatAction,
 	};
+}
+
+export function cleanChat(value) {
+	return String(value || "").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
 export function onlineUserIds(net) {
